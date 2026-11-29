@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   TrendingUp,
   ShoppingBag,
@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { OrderItem, ProductItem, ReviewItem, TabType } from '../../types';
 import { resolveImageUrl } from '../../utils/image';
+import { getStorefrontUrl } from '../../config';
 
 interface DashboardViewProps {
   orders: OrderItem[];
@@ -38,44 +39,69 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   setActiveTab,
   setSelectedOrder,
 }) => {
-  // Timeframe filter for KPI boxes
-  const [timeFilter, setTimeFilter] = useState<'day' | 'week' | 'month' | 'all' | 'custom'>('all');
+  // Timeframe filter for KPI boxes - defaults to Today (Day) as requested
+  const [timeFilter, setTimeFilter] = useState<'day' | 'week' | 'month' | 'all' | 'custom'>('day');
   const [customStartDate, setCustomStartDate] = useState('2026-10-01');
   const [customEndDate, setCustomEndDate] = useState('2026-10-30');
   const [showCustomPicker, setShowCustomPicker] = useState(false);
 
+  // Real-time Store Analytics stats fetched from storefront
+  const [analyticsStats, setAnalyticsStats] = useState<any>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchAnalytics = async () => {
+      try {
+        const res = await fetch(`${getStorefrontUrl()}/api/analytics?t=${Date.now()}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (isMounted && data.success) {
+            setAnalyticsStats(data);
+          }
+        }
+      } catch {}
+    };
+
+    fetchAnalytics();
+    const interval = setInterval(fetchAnalytics, 10000); // 10s live pulse
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, []);
+
   // Chart timeframe filter
   const [chartRange, setChartRange] = useState<'7days' | '30days' | 'year'>('7days');
 
-  // Filter orders according to selected KPI timeframe
+  // Filter orders according to selected KPI timeframe based on real current date
   const filteredKpiOrders = useMemo(() => {
     if (timeFilter === 'all') return orders;
 
-    // Latest date in orders dataset is roughly late October 2026
-    const latestOrderDate = orders.length > 0 && orders[0].createdAt
-      ? new Date(orders[0].createdAt)
-      : new Date('2026-10-22');
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const todayStr = `${year}-${month}-${day}`;
 
     if (timeFilter === 'day') {
-      const targetStr = latestOrderDate.toISOString().slice(0, 10);
-      return orders.filter((o) => o.createdAt && o.createdAt.startsWith(targetStr));
+      return orders.filter((o) => o.createdAt && o.createdAt.startsWith(todayStr));
     }
 
     if (timeFilter === 'week') {
-      const past7 = new Date(latestOrderDate.getTime() - 7 * 24 * 60 * 60 * 1000);
+      const past7 = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
       return orders.filter((o) => {
         if (!o.createdAt) return false;
         const d = new Date(o.createdAt);
-        return d >= past7 && d <= latestOrderDate;
+        return d >= past7;
       });
     }
 
     if (timeFilter === 'month') {
-      const past30 = new Date(latestOrderDate.getTime() - 30 * 24 * 60 * 60 * 1000);
+      const past30 = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
       return orders.filter((o) => {
         if (!o.createdAt) return false;
         const d = new Date(o.createdAt);
-        return d >= past30 && d <= latestOrderDate;
+        return d >= past30;
       });
     }
 
@@ -127,79 +153,161 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const kpiReturnCount = returnedKpiOrders.length;
 
+  const liveCount = analyticsStats?.liveVisitors !== undefined ? analyticsStats.liveVisitors : 0;
+  const todayVisits = analyticsStats?.todayVisitors || 0;
+  const weeklyVisits = analyticsStats?.weeklyVisitors || 0;
+  const monthlyVisits = analyticsStats?.monthlyVisitors || 0;
+
   const kpiVisitors = useMemo(() => {
-    if (timeFilter === 'day') return { live: '48 Live', note: '580 visits today' };
-    if (timeFilter === 'week') return { live: '142 Active', note: '4,120 visits this week' };
-    if (timeFilter === 'month') return { live: '468 Active', note: '18,940 visits this month' };
-    if (timeFilter === 'custom') return { live: 'Custom Span', note: `${filteredKpiOrders.length * 16} est. visits` };
-    return { live: '52 Live', note: 'Colombo, Kandy & Islandwide' };
-  }, [timeFilter, filteredKpiOrders]);
+    if (timeFilter === 'day') {
+      return {
+        live: `${liveCount} Live`,
+        note: `${todayVisits.toLocaleString()} visits today`
+      };
+    }
+    if (timeFilter === 'week') {
+      return {
+        live: `${liveCount} Live`,
+        note: `${weeklyVisits.toLocaleString()} visits this week`
+      };
+    }
+    if (timeFilter === 'month') {
+      return {
+        live: `${liveCount} Live`,
+        note: `${monthlyVisits.toLocaleString()} visits this month`
+      };
+    }
+    if (timeFilter === 'custom') {
+      return {
+        live: `${liveCount} Live`,
+        note: `${filteredKpiOrders.length} orders in period`
+      };
+    }
+    return {
+      live: `${liveCount} Live`,
+      note: 'Active on DWStore.lk'
+    };
+  }, [timeFilter, liveCount, todayVisits, weeklyVisits, monthlyVisits, filteredKpiOrders]);
 
   // Overall counts for fulfillment widget
   const allDeliveredCount = orders.filter((o) => o?.status === 'delivered' || o?.status === 'completed').length;
   const allPendingCount = orders.filter((o) => o?.status === 'pending' || o?.status === 'on-hold').length;
   const allProcessingCount = orders.filter((o) => o?.status === 'processing').length;
 
-  // Chart data based on chartRange
+  // Real payment methods breakdown calculated dynamically from real orders
+  const paymentBreakdown = useMemo(() => {
+    const valid = orders.filter((o) => o.status !== 'cancelled');
+    const total = Math.max(1, valid.length);
+    const cod = valid.filter((o) => {
+      const p = (o.paymentMethod || '').toLowerCase();
+      return p.includes('cod') || p.includes('cash');
+    }).length;
+    const bnpl = valid.filter((o) => {
+      const p = (o.paymentMethod || '').toLowerCase();
+      return p.includes('koko') || p.includes('payzy') || p.includes('mintpay');
+    }).length;
+    const online = Math.max(0, total - cod - bnpl);
+
+    const codPct = Math.round((cod / total) * 100);
+    const bnplPct = Math.round((bnpl / total) * 100);
+    const onlinePct = Math.max(0, 100 - codPct - bnplPct);
+    return { codPct, bnplPct, onlinePct };
+  }, [orders]);
+
+  // Dynamic Chart bars calculated from real orders
   const chartBars = useMemo(() => {
+    const now = new Date();
     if (chartRange === '7days') {
-      // Last 7 days
-      const days = [
-        { label: 'Mon', count: 12, sales: 58400 },
-        { label: 'Tue', count: 18, sales: 86900 },
-        { label: 'Wed', count: 15, sales: 72100 },
-        { label: 'Thu', count: 24, sales: 114500 },
-        { label: 'Fri', count: 32, sales: 156000 },
-        { label: 'Sat', count: 46, sales: 224000 },
-        { label: 'Sun', count: 38, sales: 182500 },
-      ];
-      const maxSales = Math.max(...days.map((d) => d.sales));
-      return days.map((d) => ({
-        ...d,
-        heightPct: Math.round((d.sales / maxSales) * 100),
-        amountText: `Rs. ${(d.sales / 1000).toFixed(0)}k`,
+      const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const result = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+        const year = d.getFullYear();
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        const dStr = `${year}-${month}-${day}`;
+        const dayName = dayNames[d.getDay()];
+
+        const matchingOrders = orders.filter(
+          (o) => o.createdAt && o.createdAt.startsWith(dStr) && o.status !== 'cancelled'
+        );
+        const sales = matchingOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+        result.push({
+          label: dayName,
+          count: matchingOrders.length,
+          sales,
+        });
+      }
+      const maxSales = Math.max(...result.map((r) => r.sales), 1);
+      return result.map((r) => ({
+        ...r,
+        heightPct: Math.min(100, Math.max(16, Math.round((r.sales / maxSales) * 100))),
+        amountText: r.sales >= 1000 ? `Rs. ${(r.sales / 1000).toFixed(0)}k` : `Rs. ${r.sales}`,
       }));
     }
 
     if (chartRange === '30days') {
-      const weeks = [
-        { label: 'Oct 1-5', count: 68, sales: 328000 },
-        { label: 'Oct 6-10', count: 82, sales: 395000 },
-        { label: 'Oct 11-15', count: 74, sales: 356000 },
-        { label: 'Oct 16-20', count: 96, sales: 462000 },
-        { label: 'Oct 21-25', count: 115, sales: 554000 },
-        { label: 'Oct 26-30', count: 89, sales: 428000 },
-      ];
-      const maxSales = Math.max(...weeks.map((d) => d.sales));
-      return weeks.map((w) => ({
-        ...w,
-        heightPct: Math.round((w.sales / maxSales) * 100),
-        amountText: `Rs. ${(w.sales / 1000).toFixed(0)}k`,
+      // 6 intervals of 5 days
+      const result = [];
+      for (let block = 5; block >= 0; block--) {
+        const startD = new Date(now.getTime() - (block * 5 + 4) * 24 * 60 * 60 * 1000);
+        const endD = new Date(now.getTime() - block * 5 * 24 * 60 * 60 * 1000);
+        let sales = 0;
+        let count = 0;
+
+        orders.forEach((o) => {
+          if (o.createdAt && o.status !== 'cancelled') {
+            const oDate = new Date(o.createdAt);
+            if (oDate >= startD && oDate <= endD) {
+              sales += o.total || 0;
+              count++;
+            }
+          }
+        });
+
+        const startStr = `${startD.toLocaleString('default', { month: 'short' })} ${startD.getDate()}`;
+        const endStr = `${endD.getDate()}`;
+        result.push({
+          label: `${startStr}-${endStr}`,
+          count,
+          sales,
+        });
+      }
+      const maxSales = Math.max(...result.map((r) => r.sales), 1);
+      return result.map((r) => ({
+        ...r,
+        heightPct: Math.min(100, Math.max(16, Math.round((r.sales / maxSales) * 100))),
+        amountText: r.sales >= 1000 ? `Rs. ${(r.sales / 1000).toFixed(0)}k` : `Rs. ${r.sales}`,
       }));
     }
 
-    // Year breakdown (12 months)
-    const months = [
-      { label: 'Jan', count: 45, sales: 215000 },
-      { label: 'Feb', count: 58, sales: 278000 },
-      { label: 'Mar', count: 72, sales: 345000 },
-      { label: 'Apr', count: 88, sales: 420000 },
-      { label: 'May', count: 96, sales: 460000 },
-      { label: 'Jun', count: 84, sales: 402000 },
-      { label: 'Jul', count: 104, sales: 498000 },
-      { label: 'Aug', count: 118, sales: 566000 },
-      { label: 'Sep', count: 135, sales: 648000 },
-      { label: 'Oct', count: 142, sales: 682000 },
-      { label: 'Nov', count: 110, sales: 528000 },
-      { label: 'Dec', count: 154, sales: 740000 },
-    ];
-    const maxSales = Math.max(...months.map((d) => d.sales));
-    return months.map((m) => ({
-      ...m,
-      heightPct: Math.round((m.sales / maxSales) * 100),
-      amountText: `Rs. ${(m.sales / 1000).toFixed(0)}k`,
+    // 12 months
+    const result = [];
+    for (let m = 11; m >= 0; m--) {
+      const mDate = new Date(now);
+      mDate.setMonth(mDate.getMonth() - m);
+      const mLabel = mDate.toLocaleString('default', { month: 'short' });
+      const mYear = mDate.getFullYear();
+      const mIdx = String(mDate.getMonth() + 1).padStart(2, '0');
+      const mPrefix = `${mYear}-${mIdx}`;
+
+      const matchingOrders = orders.filter(
+        (o) => o.createdAt && o.createdAt.startsWith(mPrefix) && o.status !== 'cancelled'
+      );
+      const sales = matchingOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+      result.push({
+        label: mLabel,
+        count: matchingOrders.length,
+        sales,
+      });
+    }
+    const maxSales = Math.max(...result.map((r) => r.sales), 1);
+    return result.map((r) => ({
+      ...r,
+      heightPct: Math.min(100, Math.max(16, Math.round((r.sales / maxSales) * 100))),
+      amountText: r.sales >= 1000 ? `Rs. ${(r.sales / 1000).toFixed(0)}k` : `Rs. ${r.sales}`,
     }));
-  }, [chartRange]);
+  }, [chartRange, orders]);
 
   return (
     <div className="content">
@@ -209,7 +317,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <h1 className="d-flex align-items-center gap-2">
             DWstore Executive Dashboard <Sparkles size={22} className="text-warning" />
           </h1>
-          <p>Real-time analytics, revenue metrics & order fulfillment for DWstore.lk (1,041 Real Orders)</p>
+          <p>Real-time analytics, revenue metrics & order fulfillment for DWstore.lk ({orders.length.toLocaleString()} Real Orders)</p>
         </div>
         <div className="d-flex gap-2">
           <button
@@ -277,7 +385,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   setShowCustomPicker(false);
                 }}
               >
-                All-Time (1,041 Orders)
+                All-Time ({orders.length.toLocaleString()} Orders)
               </button>
               <button
                 type="button"
@@ -524,15 +632,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="row g-2 pt-3 border-top" style={{ borderColor: 'var(--border)' }}>
               <div className="col-4">
                 <small className="text-muted d-block">Cash on Delivery (COD)</small>
-                <b className="fs-6">62% of Orders</b>
+                <b className="fs-6">{paymentBreakdown.codPct}% of Orders</b>
               </div>
               <div className="col-4">
                 <small className="text-muted d-block">Koko / Mintpay BNPL</small>
-                <b className="fs-6">26% of Orders</b>
+                <b className="fs-6">{paymentBreakdown.bnplPct}% of Orders</b>
               </div>
               <div className="col-4">
                 <small className="text-muted d-block">Online Card / Bank</small>
-                <b className="fs-6">12% of Orders</b>
+                <b className="fs-6">{paymentBreakdown.onlinePct}% of Orders</b>
               </div>
             </div>
           </div>

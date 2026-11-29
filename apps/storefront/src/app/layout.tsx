@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Script from "next/script";
 import "./globals.css";
 import Providers from "@/components/Providers";
+import StorefrontAnalyticsTracker from "@/components/StorefrontAnalyticsTracker";
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://www.dwstore.lk'),
@@ -179,6 +180,7 @@ export default function RootLayout({
         {/* End Meta Pixel Code */}
       </head>
       <body className="min-h-screen flex flex-col bg-white text-slate-800 antialiased selection:bg-blue-600 selection:text-white pb-16 md:pb-0">
+        <StorefrontAnalyticsTracker />
         <Providers>{children}</Providers>
       </body>
     </html>
