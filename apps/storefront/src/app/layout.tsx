@@ -61,6 +61,18 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        {/* Google tag (gtag.js / GTM) */}
+        <script
+          async
+          src="https://www.googletagmanager.com/gtm.js?id=G-PVJHQ1NY1G"
+        />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());`,
+          }}
+        />
         <link rel="icon" type="image/png" href="/dwstoreicon_logo.png" />
         <link rel="shortcut icon" href="/dwstoreicon_logo.png" />
         <link rel="apple-touch-icon" href="/dwstoreicon_logo.png" />
