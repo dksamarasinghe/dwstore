@@ -132,8 +132,8 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ showNotifica
   const [emailConfig, setEmailConfig] = useState({
     enabled: true,
     resendApiKey: '',
-    fromEmail: 'DWstore.lk <orders@dwstore.lk>',
-    adminEmail: 'support@dwstore.lk',
+    fromEmail: 'DW Store <admin@dwstore.lk>',
+    adminEmail: 'admin@dwstore.lk',
     customerEmailNotifications: true,
     adminEmailNotifications: true,
     ownerWhatsApp: '0756693358',
@@ -145,7 +145,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ showNotifica
   const [isSavingEmail, setIsSavingEmail] = useState(false);
   const [isTestingEmail, setIsTestingEmail] = useState(false);
   const [isTestingWhatsApp, setIsTestingWhatsApp] = useState(false);
-  const [testEmailAddress, setTestEmailAddress] = useState('support@dwstore.lk');
+  const [testEmailAddress, setTestEmailAddress] = useState('admin@dwstore.lk');
   const [showResendKey, setShowResendKey] = useState(false);
 
   // Fetch gateway configs & email config on mount
@@ -165,10 +165,10 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ showNotifica
         if (data?.config) {
           const cfg = { ...data.config };
           if (cfg.fromEmail && (cfg.fromEmail.includes('@gmail.com') || !cfg.fromEmail.includes('@dwstore.lk'))) {
-            cfg.fromEmail = 'DWstore.lk <orders@dwstore.lk>';
+            cfg.fromEmail = 'DW Store <admin@dwstore.lk>';
           }
           setEmailConfig(cfg);
-          const target = cfg.adminEmail && !cfg.adminEmail.includes('@dwstore.lk') ? cfg.adminEmail : (cfg.adminEmail || 'singhedk@gmail.com');
+          const target = cfg.adminEmail || 'admin@dwstore.lk';
           setTestEmailAddress(target);
         }
       })
@@ -180,7 +180,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ showNotifica
     try {
       const toSave = { ...emailConfig };
       if (toSave.fromEmail && (toSave.fromEmail.includes('@gmail.com') || toSave.fromEmail.includes('@yahoo.com') || !toSave.fromEmail.includes('@dwstore.lk'))) {
-        toSave.fromEmail = 'DWstore.lk <orders@dwstore.lk>';
+        toSave.fromEmail = 'DW Store <admin@dwstore.lk>';
       }
       const res = await fetch(`${getStorefrontUrl()}/api/integrations/email`, {
         method: 'POST',
@@ -209,9 +209,9 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ showNotifica
     }
     setIsTestingEmail(true);
     try {
-      let sendFrom = emailConfig.fromEmail || 'DWstore.lk <orders@dwstore.lk>';
+      let sendFrom = emailConfig.fromEmail || 'DW Store <admin@dwstore.lk>';
       if (sendFrom.includes('@gmail.com') || sendFrom.includes('@yahoo.com') || !sendFrom.includes('@dwstore.lk')) {
-        sendFrom = 'DWstore.lk <orders@dwstore.lk>';
+        sendFrom = 'DW Store <admin@dwstore.lk>';
       }
       const res = await fetch(`${getStorefrontUrl()}/api/integrations/email`, {
         method: 'POST',
@@ -757,7 +757,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ showNotifica
               </div>
               <h5 className="mb-1">Resend Email Gateway</h5>
               <p className="text-muted mb-3" style={{ fontSize: '13px' }}>
-                Automated order confirmation receipts to customers & new order alerts to store admin from <b>orders@dwstore.lk</b>.
+                Automated order confirmation receipts to customers & new order alerts to store admin from <b>admin@dwstore.lk</b>.
               </p>
             </div>
             <div className="pt-2 border-top border-border">
@@ -1733,7 +1733,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ showNotifica
               <div style={{ fontSize: '12.5px' }}>
                 <b className="text-success d-block mb-0.5">dwstore.lk Domain Verified on Resend</b>
                 <span className="text-muted">
-                  DKIM &amp; SPF verified in Tokyo (ap-northeast-1). You can send live transactional emails from <b>orders@dwstore.lk</b>.
+                  DKIM &amp; SPF verified in Tokyo (ap-northeast-1). You can send live transactional emails from <b>admin@dwstore.lk</b>.
                 </span>
               </div>
             </div>
@@ -1779,14 +1779,14 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ showNotifica
                 </label>
                 <input
                   type="text"
-                  placeholder="DWstore.lk <orders@dwstore.lk>"
+                  placeholder="DW Store <admin@dwstore.lk>"
                   className="w-100 p-2 rounded-2"
                   style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)', fontSize: '13px' }}
                   value={emailConfig.fromEmail}
                   onChange={(e) => setEmailConfig({ ...emailConfig, fromEmail: e.target.value })}
                 />
                 <small className="text-muted d-block mt-1">
-                  Sent via your verified domain (e.g. <code>DWstore.lk &lt;orders@dwstore.lk&gt;</code>). Customers see this as sender.
+                  Sent via your verified domain (e.g. <code>DW Store &lt;admin@dwstore.lk&gt;</code>). Customers see this as sender.
                 </small>
                 {Boolean(emailConfig.fromEmail && (emailConfig.fromEmail.includes('@gmail.com') || emailConfig.fromEmail.includes('@yahoo.com') || !emailConfig.fromEmail.includes('@dwstore.lk'))) && (
                   <div
@@ -1798,9 +1798,9 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ showNotifica
                       type="button"
                       className="btn btn-sm btn-outline-danger py-0 px-2 flex-shrink-0"
                       style={{ fontSize: '11px', height: '24px' }}
-                      onClick={() => setEmailConfig({ ...emailConfig, fromEmail: 'DWstore.lk <orders@dwstore.lk>' })}
+                      onClick={() => setEmailConfig({ ...emailConfig, fromEmail: 'DW Store <admin@dwstore.lk>' })}
                     >
-                      Use orders@dwstore.lk
+                      Use admin@dwstore.lk
                     </button>
                   </div>
                 )}
@@ -1809,18 +1809,18 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ showNotifica
               {/* Admin / Owner Notification Email */}
               <div>
                 <label className="d-block mb-1 text-muted" style={{ fontSize: '12.5px', fontWeight: 600 }}>
-                  Store Owner Notification Email (e.g. Your personal Gmail)
+                  Store Owner Notification Email (Receives New Order Alerts)
                 </label>
                 <input
                   type="email"
-                  placeholder="e.g. yourname@gmail.com"
+                  placeholder="admin@dwstore.lk"
                   className="w-100 p-2 rounded-2"
                   style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)', fontSize: '13px' }}
                   value={emailConfig.adminEmail}
                   onChange={(e) => setEmailConfig({ ...emailConfig, adminEmail: e.target.value })}
                 />
                 <small className="text-muted d-block mt-1">
-                  💡 <b>No domain inbox needed!</b> Enter your personal Gmail here. Whenever an order is placed on the website, you will receive an instant email alert directly on your phone!
+                  New order alert notifications are sent to this address (e.g. <code>admin@dwstore.lk</code> or personal inbox).
                 </small>
               </div>
 

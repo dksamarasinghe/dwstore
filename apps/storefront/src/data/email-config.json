@@ -1,8 +1,9 @@
 {
   "enabled": true,
   "resendApiKey": "",
-  "fromEmail": "DWstore.lk <orders@dwstore.lk>",
-  "adminEmail": "support@dwstore.lk",
+  "fromEmail": "DW Store <admin@dwstore.lk>",
+  "adminEmail": "admin@dwstore.lk",
+  "supportEmail": "support@dwstore.lk",
   "customerEmailNotifications": true,
   "adminEmailNotifications": true,
   "ownerWhatsApp": "0756693358",

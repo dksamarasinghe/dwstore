@@ -18,8 +18,9 @@ export async function GET() {
   const fileConfig = readDataJson<any>('email-config.json', {
     enabled: true,
     resendApiKey: '',
-    fromEmail: 'DWstore.lk <orders@dwstore.lk>',
-    adminEmail: 'support@dwstore.lk',
+    fromEmail: 'DW Store <admin@dwstore.lk>',
+    adminEmail: 'admin@dwstore.lk',
+    supportEmail: 'support@dwstore.lk',
     customerEmailNotifications: true,
     adminEmailNotifications: true,
     ownerWhatsApp: '0756693358',
@@ -28,8 +29,9 @@ export async function GET() {
   });
 
   const resendApiKey = fileConfig?.resendApiKey || process.env.RESEND_API_KEY || '';
-  const fromEmail = fileConfig?.fromEmail || process.env.RESEND_FROM_EMAIL || 'DWstore.lk <orders@dwstore.lk>';
-  const adminEmail = fileConfig?.adminEmail || process.env.ADMIN_NOTIFICATION_EMAIL || 'support@dwstore.lk';
+  const fromEmail = process.env.FROM_EMAIL || process.env.RESEND_FROM_EMAIL || fileConfig?.fromEmail || 'DW Store <admin@dwstore.lk>';
+  const adminEmail = process.env.ADMIN_EMAIL || process.env.ADMIN_NOTIFICATION_EMAIL || fileConfig?.adminEmail || 'admin@dwstore.lk';
+  const supportEmail = process.env.SUPPORT_EMAIL || fileConfig?.supportEmail || 'support@dwstore.lk';
   const ownerWhatsApp = fileConfig?.ownerWhatsApp || process.env.OWNER_WHATSAPP_PHONE || '0756693358';
 
   return NextResponse.json(
@@ -40,6 +42,7 @@ export async function GET() {
         resendApiKey,
         fromEmail,
         adminEmail,
+        supportEmail,
         customerEmailNotifications: fileConfig?.customerEmailNotifications !== false,
         adminEmailNotifications: fileConfig?.adminEmailNotifications !== false,
         ownerWhatsApp,
@@ -59,13 +62,13 @@ export async function POST(req: NextRequest) {
     // 1. Send test email action
     if (body.action === 'test') {
       const apiKey = (body.resendApiKey || process.env.RESEND_API_KEY || '').trim();
-      let targetEmail = (body.testEmail || body.adminEmail || 'singhedk@gmail.com').trim();
-      let rawFrom = (body.fromEmail || process.env.RESEND_FROM_EMAIL || 'DWstore.lk <orders@dwstore.lk>').trim();
+      let targetEmail = (body.testEmail || body.adminEmail || process.env.ADMIN_EMAIL || 'admin@dwstore.lk').trim();
+      let rawFrom = (body.fromEmail || process.env.FROM_EMAIL || process.env.RESEND_FROM_EMAIL || 'DW Store <admin@dwstore.lk>').trim();
 
       // Ensure sender email uses verified domain dwstore.lk (Resend rejects third-party domains like @gmail.com)
-      let fromEmail = 'DWstore.lk <orders@dwstore.lk>';
+      let fromEmail = 'DW Store <admin@dwstore.lk>';
       if (rawFrom.includes('@dwstore.lk')) {
-        fromEmail = rawFrom.includes('<') ? rawFrom : `DWstore.lk <${rawFrom}>`;
+        fromEmail = rawFrom.includes('<') ? rawFrom : `DW Store <${rawFrom}>`;
       }
 
       // If user provided support@dwstore.lk as destination, but also entered a personal email in adminEmail, prefer personal email
@@ -157,9 +160,9 @@ export async function POST(req: NextRequest) {
 
     // 3. Save notification configuration
     const current = readDataJson<any>('email-config.json', {});
-    let safeFrom = body.fromEmail ? body.fromEmail.trim() : (current.fromEmail || 'DWstore.lk <orders@dwstore.lk>');
+    let safeFrom = body.fromEmail ? body.fromEmail.trim() : (process.env.FROM_EMAIL || current.fromEmail || 'DW Store <admin@dwstore.lk>');
     if (safeFrom.toLowerCase().includes('@gmail.com') || safeFrom.toLowerCase().includes('@yahoo.com') || !safeFrom.includes('@dwstore.lk')) {
-      safeFrom = 'DWstore.lk <orders@dwstore.lk>';
+      safeFrom = 'DW Store <admin@dwstore.lk>';
     }
 
     const updated = {
@@ -167,7 +170,8 @@ export async function POST(req: NextRequest) {
       enabled: body.enabled !== false,
       resendApiKey: body.resendApiKey !== undefined ? body.resendApiKey.trim() : (current.resendApiKey || ''),
       fromEmail: safeFrom,
-      adminEmail: body.adminEmail ? body.adminEmail.trim() : (current.adminEmail || 'support@dwstore.lk'),
+      adminEmail: body.adminEmail ? body.adminEmail.trim() : (process.env.ADMIN_EMAIL || current.adminEmail || 'admin@dwstore.lk'),
+      supportEmail: body.supportEmail ? body.supportEmail.trim() : (process.env.SUPPORT_EMAIL || current.supportEmail || 'support@dwstore.lk'),
       customerEmailNotifications: body.customerEmailNotifications !== false,
       adminEmailNotifications: body.adminEmailNotifications !== false,
       ownerWhatsApp: body.ownerWhatsApp !== undefined ? body.ownerWhatsApp.trim() : (current.ownerWhatsApp || '0756693358'),

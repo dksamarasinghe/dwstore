@@ -50,7 +50,7 @@ export default function PrivacyPolicyPage() {
           <div className="border-t border-slate-100 pt-5">
             <h2 className="text-base font-black text-slate-900 mb-2">4. Contacting Us Regarding Privacy</h2>
             <p>
-              If you have any questions or wish to delete your account information, contact us via email at <strong>privacy@dwstore.lk</strong> or phone <strong>+94 75 669 3358</strong>.
+              If you have any questions or wish to delete your account information, contact us via email at <strong>support@dwstore.lk</strong> or phone <strong>+94 75 669 3358</strong>.
             </p>
           </div>
         </div>

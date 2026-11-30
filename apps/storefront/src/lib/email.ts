@@ -361,7 +361,7 @@ export function generateCustomerEmailHtml(order: OrderData): string {
                 </a>
               </div>
               <p style="margin: 16px 0 0 0; font-size: 11px; color: #94a3b8;">
-                DWstore.lk Showroom: No.55/1/2, Borella road, Pannipitiya &bull; <a href="https://www.dwstore.lk" style="color: #2563eb; text-decoration: none;">www.dwstore.lk</a>
+                DWstore.lk Showroom: No.55/1/2, Borella road, Pannipitiya &bull; <a href="https://www.dwstore.lk" style="color: #2563eb; text-decoration: none;">www.dwstore.lk</a> &bull; Support: support@dwstore.lk
               </p>
             </td>
           </tr>
@@ -526,14 +526,15 @@ export function generateAdminEmailHtml(order: OrderData): string {
  */
 export async function sendOrderEmails(order: any) {
   const emailConfig = readDataJson<any>('email-config.json', null) || {};
-  const apiKey = emailConfig.resendApiKey || process.env.RESEND_API_KEY;
-  const adminEmail = emailConfig.adminEmail || process.env.ADMIN_NOTIFICATION_EMAIL || 'support@dwstore.lk';
-  const rawFrom = emailConfig.fromEmail || process.env.RESEND_FROM_EMAIL || 'DWstore.lk <orders@dwstore.lk>';
+  const apiKey = (process.env.RESEND_API_KEY || emailConfig.resendApiKey || '').trim();
+  const adminEmail = (process.env.ADMIN_EMAIL || process.env.ADMIN_NOTIFICATION_EMAIL || emailConfig.adminEmail || 'admin@dwstore.lk').trim();
+  const supportEmail = (process.env.SUPPORT_EMAIL || emailConfig.supportEmail || 'support@dwstore.lk').trim();
+  const rawFrom = (process.env.FROM_EMAIL || process.env.RESEND_FROM_EMAIL || emailConfig.fromEmail || 'DW Store <admin@dwstore.lk>').trim();
   const fromEmail =
     rawFrom.toLowerCase().includes('@gmail.com') ||
     rawFrom.toLowerCase().includes('@yahoo.com') ||
     !rawFrom.includes('@dwstore.lk')
-      ? 'DWstore.lk <orders@dwstore.lk>'
+      ? 'DW Store <admin@dwstore.lk>'
       : rawFrom;
   const customerNotifyEnabled = emailConfig.customerEmailNotifications !== false;
   const adminNotifyEnabled = emailConfig.adminEmailNotifications !== false;
@@ -603,6 +604,8 @@ export async function sendOrderEmails(order: any) {
         body: JSON.stringify({
           from: fromEmail,
           to: [customerEmail],
+          reply_to: supportEmail,
+          replyTo: supportEmail,
           subject: customerSubject,
           html: generateCustomerEmailHtml(order),
         }),
@@ -634,6 +637,8 @@ export async function sendOrderEmails(order: any) {
         body: JSON.stringify({
           from: fromEmail,
           to: [adminEmail],
+          reply_to: customerEmail || supportEmail,
+          replyTo: customerEmail || supportEmail,
           subject: adminSubject,
           html: generateAdminEmailHtml(order),
         }),
