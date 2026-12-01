@@ -8,6 +8,9 @@ export interface ProductVariation {
   name: string;
   regularPriceMinor: number;
   salePriceMinor?: number | null;
+  saleDiscountType?: 'fixed' | 'scheduled';
+  saleStartDate?: string | null;
+  saleEndDate?: string | null;
   imageUrls: string[];
   displayImage?: string | null;
   inStock: boolean;
@@ -23,6 +26,9 @@ export interface Product {
   status: string;
   regularPriceMinor: number;
   salePriceMinor?: number | null;
+  saleDiscountType?: 'fixed' | 'scheduled';
+  saleStartDate?: string | null;
+  saleEndDate?: string | null;
   shortDescription?: string;
   description?: string;
   categorySlugs: string[];
@@ -184,4 +190,170 @@ export function isProductInStock(product: any): boolean {
   }
 
   return product.inStock !== false;
+}
+
+export interface EffectivePriceResult {
+  sellingPriceMinor: number;
+  regularPriceMinor: number | null;
+  isDiscountActive: boolean;
+  isScheduledActive: boolean;
+  saleStartDate: string | null;
+  saleEndDate: string | null;
+  discountPercent: number | null;
+}
+
+function toMinor(minorVal: any, majorVal: any): number {
+  if (typeof minorVal === 'number' && !isNaN(minorVal) && minorVal > 0) return Math.round(minorVal);
+  if (typeof majorVal === 'number' && !isNaN(majorVal) && majorVal > 0) return Math.round(majorVal * 100);
+  return 0;
+}
+
+/**
+ * Evaluates a single product or variation's effective selling price,
+ * respecting Fixed vs Scheduled (calendar start/end) discounts.
+ * If a scheduled discount has expired or has not started yet, automatically reverts to Regular Price.
+ */
+export function evaluateItemSalePricing(
+  target: any,
+  fallbackParent?: any,
+  nowMs: number = Date.now()
+): EffectivePriceResult {
+  if (!target) {
+    return {
+      sellingPriceMinor: 0,
+      regularPriceMinor: null,
+      isDiscountActive: false,
+      isScheduledActive: false,
+      saleStartDate: null,
+      saleEndDate: null,
+      discountPercent: null,
+    };
+  }
+
+  const regMinor = toMinor(target.regularPriceMinor, target.regularPrice);
+  const rawSaleMinor = toMinor(target.salePriceMinor, target.salePrice);
+
+  const discountType: 'fixed' | 'scheduled' =
+    target.saleDiscountType === 'scheduled'
+      ? 'scheduled'
+      : target.saleDiscountType === 'fixed'
+      ? 'fixed'
+      : fallbackParent?.saleDiscountType === 'scheduled'
+      ? 'scheduled'
+      : 'fixed';
+
+  const startStr: string | null =
+    target.saleDiscountType === 'scheduled'
+      ? target.saleStartDate || null
+      : fallbackParent?.saleDiscountType === 'scheduled'
+      ? fallbackParent.saleStartDate || null
+      : null;
+
+  const endStr: string | null =
+    target.saleDiscountType === 'scheduled'
+      ? target.saleEndDate || null
+      : fallbackParent?.saleDiscountType === 'scheduled'
+      ? fallbackParent.saleEndDate || null
+      : null;
+
+  const hasLowerSalePrice = rawSaleMinor > 0 && regMinor > 0 && rawSaleMinor < regMinor;
+
+  if (discountType === 'scheduled' && hasLowerSalePrice) {
+    const startMs = startStr ? Date.parse(startStr) : null;
+    const endMs = endStr ? Date.parse(endStr) : null;
+    const validStart = startMs !== null && !isNaN(startMs) ? startMs : null;
+    const validEnd = endMs !== null && !isNaN(endMs) ? endMs : null;
+
+    const hasStarted = validStart === null || nowMs >= validStart;
+    const notEnded = validEnd === null || nowMs < validEnd;
+
+    if (hasStarted && notEnded && validEnd !== null) {
+      const pct = Math.round(((regMinor - rawSaleMinor) / regMinor) * 100);
+      return {
+        sellingPriceMinor: rawSaleMinor,
+        regularPriceMinor: regMinor,
+        isDiscountActive: true,
+        isScheduledActive: true,
+        saleStartDate: startStr,
+        saleEndDate: endStr,
+        discountPercent: pct > 0 ? pct : null,
+      };
+    }
+
+    // Scheduled discount either hasn't started yet or has already expired -> revert to Regular Price
+    return {
+      sellingPriceMinor: regMinor,
+      regularPriceMinor: null,
+      isDiscountActive: false,
+      isScheduledActive: false,
+      saleStartDate: startStr,
+      saleEndDate: endStr,
+      discountPercent: null,
+    };
+  }
+
+  // Fixed discount (or no schedule)
+  if (hasLowerSalePrice) {
+    const pct = Math.round(((regMinor - rawSaleMinor) / regMinor) * 100);
+    return {
+      sellingPriceMinor: rawSaleMinor,
+      regularPriceMinor: regMinor,
+      isDiscountActive: true,
+      isScheduledActive: false,
+      saleStartDate: null,
+      saleEndDate: null,
+      discountPercent: pct > 0 ? pct : null,
+    };
+  }
+
+  const basePrice = rawSaleMinor > 0 ? rawSaleMinor : (regMinor > 0 ? regMinor : toMinor(target.minPriceMinor, 0));
+  return {
+    sellingPriceMinor: basePrice,
+    regularPriceMinor: null,
+    isDiscountActive: false,
+    isScheduledActive: false,
+    saleStartDate: null,
+    saleEndDate: null,
+    discountPercent: null,
+  };
+}
+
+/**
+ * Computes effective selling price & active countdown info for a product (or specific variation).
+ * For variable products without a selected variation, inspects variations to find the best active price & countdown.
+ */
+export function getEffectiveProductPricing(
+  product: any,
+  matchedVariation?: any | null,
+  nowMs: number = Date.now()
+): EffectivePriceResult {
+  if (!product) {
+    return evaluateItemSalePricing(null, null, nowMs);
+  }
+  if (matchedVariation) {
+    return evaluateItemSalePricing(matchedVariation, product, nowMs);
+  }
+  if (Array.isArray(product.variations) && product.variations.length > 0) {
+    const evaluated = product.variations
+      .map((v: any) => evaluateItemSalePricing(v, product, nowMs))
+      .filter((r: EffectivePriceResult) => r.sellingPriceMinor > 0);
+    if (evaluated.length > 0) {
+      // Prefer the lowest active selling price (and attach active scheduled timer if any variation has one)
+      evaluated.sort((a: EffectivePriceResult, b: EffectivePriceResult) => a.sellingPriceMinor - b.sellingPriceMinor);
+      const lowest = evaluated[0];
+      if (!lowest.isScheduledActive) {
+        const scheduledVar = evaluated.find((r: EffectivePriceResult) => r.isScheduledActive);
+        if (scheduledVar) {
+          return {
+            ...lowest,
+            isScheduledActive: true,
+            saleStartDate: scheduledVar.saleStartDate,
+            saleEndDate: scheduledVar.saleEndDate,
+          };
+        }
+      }
+      return lowest;
+    }
+  }
+  return evaluateItemSalePricing(product, null, nowMs);
 }

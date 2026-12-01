@@ -31,8 +31,30 @@ import {
   Star,
   CheckCircle2,
   CreditCard,
-  FolderOpen
+  FolderOpen,
+  Clock,
+  Calendar
 } from 'lucide-react';
+
+const toLocalDateTimeInput = (iso?: string | null): string => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const fromLocalDateTimeInput = (val: string): string | null => {
+  if (!val) return null;
+  const d = new Date(val);
+  return isNaN(d.getTime()) ? null : d.toISOString();
+};
+
+const createPresetEndIso = (hoursFromNow: number): string => {
+  const d = new Date(Date.now() + hoursFromNow * 60 * 60 * 1000);
+  d.setSeconds(0, 0);
+  return d.toISOString();
+};
 import { AttributeItem, BrandItem, CategoryItem, ProductItem, ProductVariationItem, ShippingDetails, TabType } from '../../types';
 import { MediaPickerModal } from '../common/MediaPickerModal';
 import { RichTextEditor } from '../common/RichTextEditor';
@@ -650,6 +672,15 @@ export const AddProductView: React.FC<AddProductViewProps> = ({
   const [salePrice, setSalePrice] = useState(
     initialProduct?.salePrice ? String(initialProduct.salePrice) : ''
   );
+  const [saleDiscountType, setSaleDiscountType] = useState<'fixed' | 'scheduled'>(
+    initialProduct?.saleDiscountType === 'scheduled' ? 'scheduled' : 'fixed'
+  );
+  const [saleStartDate, setSaleStartDate] = useState<string>(
+    toLocalDateTimeInput(initialProduct?.saleStartDate)
+  );
+  const [saleEndDate, setSaleEndDate] = useState<string>(
+    toLocalDateTimeInput(initialProduct?.saleEndDate)
+  );
   const [costPrice, setCostPrice] = useState(
     initialProduct?.costPrice ? String(initialProduct.costPrice) : ''
   );
@@ -822,6 +853,9 @@ export const AddProductView: React.FC<AddProductViewProps> = ({
       setSelectedCategory(resolveInitialCategory(initialProduct));
       setRegularPrice(initialProduct.regularPrice ? String(initialProduct.regularPrice) : '');
       setSalePrice(initialProduct.salePrice ? String(initialProduct.salePrice) : '');
+      setSaleDiscountType(initialProduct.saleDiscountType === 'scheduled' ? 'scheduled' : 'fixed');
+      setSaleStartDate(toLocalDateTimeInput(initialProduct.saleStartDate));
+      setSaleEndDate(toLocalDateTimeInput(initialProduct.saleEndDate));
       setCostPrice(initialProduct.costPrice ? String(initialProduct.costPrice) : '');
       setOpeningStock(initialProduct.stock !== undefined ? String(initialProduct.stock) : '');
       setStockAlertLevel(initialProduct.stockAlertLevel !== undefined ? String(initialProduct.stockAlertLevel) : '');
@@ -1218,6 +1252,17 @@ export const AddProductView: React.FC<AddProductViewProps> = ({
       return;
     }
 
+    if (
+      productType === 'simple' &&
+      saleDiscountType === 'scheduled' &&
+      parseFloat(salePrice) > 0 &&
+      parseFloat(salePrice) < regP &&
+      !saleEndDate
+    ) {
+      showNotification('Please select a Sale End Date & Time for the scheduled countdown discount.');
+      return;
+    }
+
     if (productType === 'variable') {
       if (variations.length === 0) {
         showNotification('Please generate at least one variation.');
@@ -1226,6 +1271,18 @@ export const AddProductView: React.FC<AddProductViewProps> = ({
       const missingReg = variations.some((v) => !v.regularPrice || v.regularPrice <= 0);
       if (missingReg) {
         showNotification('Please enter Regular Price for all variations.');
+        return;
+      }
+      const missingVarScheduleEnd = variations.some(
+        (v) =>
+          v.saleDiscountType === 'scheduled' &&
+          v.salePrice > 0 &&
+          v.regularPrice &&
+          v.salePrice < v.regularPrice &&
+          !v.saleEndDate
+      );
+      if (missingVarScheduleEnd) {
+        showNotification('Please select a Sale End Date & Time for every variation using Scheduled Countdown.');
         return;
       }
     }
@@ -1292,6 +1349,9 @@ export const AddProductView: React.FC<AddProductViewProps> = ({
             v.inStock === false;
           return {
             ...v,
+            saleDiscountType: v.saleDiscountType === 'scheduled' ? ('scheduled' as const) : ('fixed' as const),
+            saleStartDate: v.saleDiscountType === 'scheduled' ? (v.saleStartDate || null) : null,
+            saleEndDate: v.saleDiscountType === 'scheduled' ? (v.saleEndDate || null) : null,
             stockStatus: isOut ? ('Out of Stock' as const) : ('In Stock' as const),
             status: isOut ? 'Out of stock' : 'Active',
             inStock: !isOut,
@@ -1368,6 +1428,9 @@ export const AddProductView: React.FC<AddProductViewProps> = ({
       groupedProducts: undefined,
       regularPrice: finalReg,
       salePrice: finalSale,
+      saleDiscountType: productType === 'simple' ? saleDiscountType : 'fixed',
+      saleStartDate: productType === 'simple' && saleDiscountType === 'scheduled' ? fromLocalDateTimeInput(saleStartDate) : null,
+      saleEndDate: productType === 'simple' && saleDiscountType === 'scheduled' ? fromLocalDateTimeInput(saleEndDate) : null,
       costPrice: costP,
       stock: stockQty,
       stockAlertLevel: stockAlert,
@@ -2291,6 +2354,144 @@ export const AddProductView: React.FC<AddProductViewProps> = ({
                     </div>
                   </div>
 
+                  {/* Discount Mode Toggle: Fixed Discount vs Scheduled Time Countdown */}
+                  <div
+                    className="mt-3 p-3 rounded-3"
+                    style={{ background: 'var(--bg)', border: '1px solid var(--border)' }}
+                  >
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                      <div>
+                        <div className="d-flex align-items-center gap-1.5 fw-bold" style={{ fontSize: '12.5px', color: 'var(--text)' }}>
+                          <Clock size={14} className="text-primary" />
+                          <span>Discount Duration Mode</span>
+                        </div>
+                        <small className="text-muted" style={{ fontSize: '11px' }}>
+                          Choose whether this Sale Price is permanent (Fixed) or has a live countdown timer (Scheduled).
+                        </small>
+                      </div>
+
+                      <div
+                        className="d-inline-flex p-1 rounded-2"
+                        style={{ background: 'var(--hover)', border: '1px solid var(--border)' }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSaleDiscountType('fixed')}
+                          className="btn btn-sm px-3 py-1 fw-bold"
+                          style={{
+                            fontSize: '11.5px',
+                            borderRadius: '6px',
+                            background: saleDiscountType === 'fixed' ? '#0f172a' : 'transparent',
+                            color: saleDiscountType === 'fixed' ? '#ffffff' : 'var(--muted)',
+                            border: 'none',
+                          }}
+                        >
+                          Fixed Discount
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSaleDiscountType('scheduled');
+                            if (!saleEndDate) {
+                              setSaleEndDate(toLocalDateTimeInput(createPresetEndIso(72)));
+                            }
+                          }}
+                          className="btn btn-sm px-3 py-1 fw-bold d-inline-flex align-items-center gap-1"
+                          style={{
+                            fontSize: '11.5px',
+                            borderRadius: '6px',
+                            background: saleDiscountType === 'scheduled' ? '#dc2626' : 'transparent',
+                            color: saleDiscountType === 'scheduled' ? '#ffffff' : 'var(--muted)',
+                            border: 'none',
+                          }}
+                        >
+                          <Calendar size={12} />
+                          <span>Scheduled Countdown</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {saleDiscountType === 'scheduled' && (
+                      <div className="mt-3 pt-3 border-top" style={{ borderColor: 'var(--border)' }}>
+                        <div className="row g-3">
+                          <div className="col-12 col-md-6">
+                            <label className="d-block mb-1 text-muted" style={{ fontSize: '12px', fontWeight: 600 }}>
+                              Sale Start Date &amp; Time (Optional — leave blank to start now)
+                            </label>
+                            <input
+                              type="datetime-local"
+                              className="w-100 p-2 rounded-2"
+                              style={{
+                                background: 'var(--hover)',
+                                border: '1px solid var(--border)',
+                                color: 'var(--text)',
+                                fontSize: '13px',
+                              }}
+                              value={saleStartDate}
+                              onChange={(e) => setSaleStartDate(e.target.value)}
+                            />
+                          </div>
+                          <div className="col-12 col-md-6">
+                            <label className="d-block mb-1" style={{ fontSize: '12px', fontWeight: 700, color: '#dc2626' }}>
+                              Sale End Date &amp; Time (Countdown Expiry) *
+                            </label>
+                            <input
+                              type="datetime-local"
+                              className="w-100 p-2 rounded-2 fw-semibold"
+                              style={{
+                                background: 'var(--hover)',
+                                border: '1px solid rgba(220, 38, 38, 0.45)',
+                                color: 'var(--text)',
+                                fontSize: '13px',
+                              }}
+                              value={saleEndDate}
+                              onChange={(e) => setSaleEndDate(e.target.value)}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="d-flex flex-wrap align-items-center gap-2 mt-2.5">
+                          <span className="text-muted" style={{ fontSize: '11px', fontWeight: 600 }}>
+                            Quick Set Duration:
+                          </span>
+                          {[
+                            { label: '+24 Hours', hrs: 24 },
+                            { label: '+3 Days', hrs: 72 },
+                            { label: '+7 Days', hrs: 168 },
+                            { label: '+14 Days', hrs: 336 },
+                          ].map((preset) => (
+                            <button
+                              key={preset.hrs}
+                              type="button"
+                              onClick={() => setSaleEndDate(toLocalDateTimeInput(createPresetEndIso(preset.hrs)))}
+                              className="btn btn-sm py-0.5 px-2"
+                              style={{
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                background: 'var(--hover)',
+                                border: '1px solid var(--border)',
+                                color: 'var(--text)',
+                                borderRadius: '6px',
+                              }}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                          {saleStartDate && (
+                            <button
+                              type="button"
+                              onClick={() => setSaleStartDate('')}
+                              className="btn btn-sm py-0.5 px-2 text-muted"
+                              style={{ fontSize: '11px', border: 'none', background: 'transparent' }}
+                            >
+                              Clear Start Date
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Customer Storefront Price Preview */}
                   {regularPrice && parseFloat(regularPrice) > 0 && (
                     <div
@@ -2894,6 +3095,168 @@ export const AddProductView: React.FC<AddProductViewProps> = ({
                                   <option value="Out of Stock">Out of Stock</option>
                                 </select>
                               </div>
+                            </div>
+
+                            {/* Per-Variation Discount Mode: Fixed vs Scheduled Countdown */}
+                            <div
+                              className="mt-3 pt-2.5 border-top"
+                              style={{ borderColor: 'var(--border)' }}
+                            >
+                              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <div className="d-flex align-items-center gap-2">
+                                  <Clock size={13} className="text-primary" />
+                                  <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text)' }}>
+                                    Sale Discount Type:
+                                  </span>
+                                  <div
+                                    className="d-inline-flex p-0.5 rounded-2"
+                                    style={{ background: 'var(--hover)', border: '1px solid var(--border)' }}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setVariations(
+                                          variations.map((item) =>
+                                            item.id === v.id
+                                              ? { ...item, saleDiscountType: 'fixed', saleStartDate: null, saleEndDate: null }
+                                              : item
+                                          )
+                                        );
+                                      }}
+                                      className="btn btn-sm px-2 py-0.5 fw-bold"
+                                      style={{
+                                        fontSize: '11px',
+                                        borderRadius: '5px',
+                                        background: v.saleDiscountType !== 'scheduled' ? '#0f172a' : 'transparent',
+                                        color: v.saleDiscountType !== 'scheduled' ? '#ffffff' : 'var(--muted)',
+                                        border: 'none',
+                                      }}
+                                    >
+                                      Fixed Discount
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const defaultEnd = v.saleEndDate || createPresetEndIso(72);
+                                        setVariations(
+                                          variations.map((item) =>
+                                            item.id === v.id
+                                              ? { ...item, saleDiscountType: 'scheduled', saleEndDate: defaultEnd }
+                                              : item
+                                          )
+                                        );
+                                      }}
+                                      className="btn btn-sm px-2 py-0.5 fw-bold d-inline-flex align-items-center gap-1"
+                                      style={{
+                                        fontSize: '11px',
+                                        borderRadius: '5px',
+                                        background: v.saleDiscountType === 'scheduled' ? '#dc2626' : 'transparent',
+                                        color: v.saleDiscountType === 'scheduled' ? '#ffffff' : 'var(--muted)',
+                                        border: 'none',
+                                      }}
+                                    >
+                                      <Calendar size={11} />
+                                      <span>Scheduled Countdown</span>
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {v.saleDiscountType === 'scheduled' && variations.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setVariations(
+                                        variations.map((item) => ({
+                                          ...item,
+                                          saleDiscountType: 'scheduled',
+                                          saleStartDate: v.saleStartDate || null,
+                                          saleEndDate: v.saleEndDate || createPresetEndIso(72),
+                                        }))
+                                      );
+                                      showNotification('Sale schedule applied to all variations!');
+                                    }}
+                                    className="btn btn-sm py-0.5 px-2 fw-semibold"
+                                    style={{
+                                      fontSize: '11px',
+                                      background: 'rgba(37, 99, 235, 0.1)',
+                                      color: '#2563eb',
+                                      border: '1px solid rgba(37, 99, 235, 0.25)',
+                                      borderRadius: '6px',
+                                    }}
+                                  >
+                                    Apply Schedule to All Variations
+                                  </button>
+                                )}
+                              </div>
+
+                              {v.saleDiscountType === 'scheduled' && (
+                                <div className="row g-2 mt-2">
+                                  <div className="col-12 col-md-4">
+                                    <label className="text-muted d-block mb-1" style={{ fontSize: '11px', fontWeight: 600 }}>
+                                      Start Date &amp; Time (Optional)
+                                    </label>
+                                    <input
+                                      type="datetime-local"
+                                      className="w-100 p-1.5 rounded-2"
+                                      style={{
+                                        background: 'var(--hover)',
+                                        border: '1px solid var(--border)',
+                                        color: 'var(--text)',
+                                        fontSize: '12px',
+                                      }}
+                                      value={toLocalDateTimeInput(v.saleStartDate)}
+                                      onChange={(e) =>
+                                        handleUpdateVariation(v.id, 'saleStartDate', fromLocalDateTimeInput(e.target.value))
+                                      }
+                                    />
+                                  </div>
+                                  <div className="col-12 col-md-4">
+                                    <label className="d-block mb-1" style={{ fontSize: '11px', fontWeight: 700, color: '#dc2626' }}>
+                                      End Date &amp; Time (Countdown) *
+                                    </label>
+                                    <input
+                                      type="datetime-local"
+                                      className="w-100 p-1.5 rounded-2 fw-semibold"
+                                      style={{
+                                        background: 'var(--hover)',
+                                        border: '1px solid rgba(220, 38, 38, 0.45)',
+                                        color: 'var(--text)',
+                                        fontSize: '12px',
+                                      }}
+                                      value={toLocalDateTimeInput(v.saleEndDate)}
+                                      onChange={(e) =>
+                                        handleUpdateVariation(v.id, 'saleEndDate', fromLocalDateTimeInput(e.target.value))
+                                      }
+                                    />
+                                  </div>
+                                  <div className="col-12 col-md-4 d-flex align-items-end gap-1 flex-wrap">
+                                    {[
+                                      { label: '+24h', hrs: 24 },
+                                      { label: '+3d', hrs: 72 },
+                                      { label: '+7d', hrs: 168 },
+                                    ].map((preset) => (
+                                      <button
+                                        key={preset.hrs}
+                                        type="button"
+                                        onClick={() =>
+                                          handleUpdateVariation(v.id, 'saleEndDate', createPresetEndIso(preset.hrs))
+                                        }
+                                        className="btn btn-sm py-1 px-2"
+                                        style={{
+                                          fontSize: '11px',
+                                          fontWeight: 600,
+                                          background: 'var(--hover)',
+                                          border: '1px solid var(--border)',
+                                          color: 'var(--text)',
+                                          borderRadius: '6px',
+                                        }}
+                                      >
+                                        {preset.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           </div>
                         ))}

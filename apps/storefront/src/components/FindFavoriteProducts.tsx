@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { SlidersHorizontal, ShoppingCart, Heart, Star, ChevronLeft, ChevronRight } from 'lucide-react';
 import productsData from '@/data/products.json';
 import initialHomepageData from '@/data/homepage.json';
-import { formatPriceLKR, isProductInStock } from '@/lib/catalog';
+import { formatPriceLKR, isProductInStock, getEffectiveProductPricing } from '@/lib/catalog';
+import SaleCountdownTimer from '@/components/SaleCountdownTimer';
 import { useWishlist } from '@/context/WishlistContext';
 import { resolveImageUrl } from '@/lib/image';
 
@@ -168,8 +169,9 @@ export default function FindFavoriteProducts({ initialConfig, initialProducts }:
           className="flex gap-6 overflow-x-auto no-scrollbar scroll-smooth pb-3"
         >
           {featuredList.map((item: any) => {
-            const price = item.salePriceMinor || item.minPriceMinor || item.regularPriceMinor || 0;
-            const regPrice = item.regularPriceMinor && item.regularPriceMinor > price ? item.regularPriceMinor : null;
+            const eff = getEffectiveProductPricing(item);
+            const price = eff.sellingPriceMinor;
+            const regPrice = eff.regularPriceMinor;
             const isVariable = item.type === 'variable' || (item.variations && item.variations.length > 0);
             const inStock = isProductInStock(item);
 
@@ -245,6 +247,11 @@ export default function FindFavoriteProducts({ initialConfig, initialProducts }:
                   >
                     {item.name}
                   </Link>
+                  {eff.isScheduledActive && eff.saleEndDate && (
+                    <div className="mt-2">
+                      <SaleCountdownTimer endDate={eff.saleEndDate} variant="compact" />
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-between">

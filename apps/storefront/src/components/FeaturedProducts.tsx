@@ -4,7 +4,8 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { Star, ShoppingCart, Heart, ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react';
 import productsData from '@/data/products.json';
-import { formatPriceLKR, isProductInStock } from '@/lib/catalog';
+import { formatPriceLKR, isProductInStock, getEffectiveProductPricing } from '@/lib/catalog';
+import SaleCountdownTimer from '@/components/SaleCountdownTimer';
 import { useWishlist } from '@/context/WishlistContext';
 import { resolveImageUrl } from '@/lib/image';
 
@@ -126,12 +127,9 @@ export default function FeaturedProducts({ initialProducts }: FeaturedProductsPr
           className="flex gap-4 overflow-x-auto no-scrollbar scroll-smooth pb-3"
         >
           {featured.map((product) => {
-            const displayPrice = product.salePriceMinor || product.minPriceMinor || product.regularPriceMinor || 0;
-            const regularPrice = product.regularPriceMinor && product.regularPriceMinor > displayPrice ? product.regularPriceMinor : null;
-            const hasSale = !!regularPrice;
-            const discountPct = hasSale
-              ? Math.round(((regularPrice - displayPrice) / regularPrice) * 100)
-              : null;
+            const eff = getEffectiveProductPricing(product);
+            const displayPrice = eff.sellingPriceMinor;
+            const regularPrice = eff.regularPriceMinor;
             const isVariable = product.type === 'variable' || (product.variations && product.variations.length > 0);
             const inStock = isProductInStock(product);
 
@@ -207,6 +205,11 @@ export default function FeaturedProducts({ initialProducts }: FeaturedProductsPr
                   >
                     {product.name}
                   </Link>
+                  {eff.isScheduledActive && eff.saleEndDate && (
+                    <div className="mt-1.5">
+                      <SaleCountdownTimer endDate={eff.saleEndDate} variant="compact" />
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">

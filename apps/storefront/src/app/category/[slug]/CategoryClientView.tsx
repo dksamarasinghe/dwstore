@@ -7,7 +7,8 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import productsData from '@/data/products.json';
 import categoriesData from '@/data/categories.json';
-import { formatPriceLKR, isProductInStock } from '@/lib/catalog';
+import { formatPriceLKR, isProductInStock, getEffectiveProductPricing } from '@/lib/catalog';
+import SaleCountdownTimer from '@/components/SaleCountdownTimer';
 import { Star, ShoppingCart, Heart, SlidersHorizontal, ChevronRight, ArrowLeft } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
@@ -139,8 +140,9 @@ export function CategoryClientView({ slug }: { slug: string }) {
         {paginatedProducts.length > 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
             {paginatedProducts.map((product: any) => {
-              const displayPrice = product.salePriceMinor || product.minPriceMinor || product.regularPriceMinor || 0;
-              const regularPrice = product.regularPriceMinor && product.regularPriceMinor > displayPrice ? product.regularPriceMinor : null;
+              const eff = getEffectiveProductPricing(product);
+              const displayPrice = eff.sellingPriceMinor;
+              const regularPrice = eff.regularPriceMinor;
               const isVariable = product.type === 'variable' || (product.variations && product.variations.length > 0);
 
               return (
@@ -213,6 +215,11 @@ export function CategoryClientView({ slug }: { slug: string }) {
                     >
                       {product.name}
                     </Link>
+                    {eff.isScheduledActive && eff.saleEndDate && (
+                      <div className="mt-1.5">
+                        <SaleCountdownTimer endDate={eff.saleEndDate} variant="compact" />
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">

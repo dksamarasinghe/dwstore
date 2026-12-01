@@ -4,7 +4,8 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ShoppingCart, Star, ChevronLeft, ChevronRight, Heart } from 'lucide-react';
 import productsData from '@/data/products.json';
-import { formatPriceLKR, isProductInStock } from '@/lib/catalog';
+import { formatPriceLKR, isProductInStock, getEffectiveProductPricing } from '@/lib/catalog';
+import SaleCountdownTimer from '@/components/SaleCountdownTimer';
 import { useWishlist } from '@/context/WishlistContext';
 import { resolveImageUrl } from '@/lib/image';
 
@@ -104,7 +105,8 @@ function ShowcaseRow({
         className="flex gap-4 overflow-x-auto no-scrollbar scroll-smooth pb-3"
       >
         {items.map((item) => {
-          const price = item.salePriceMinor || item.minPriceMinor || item.regularPriceMinor || 0;
+          const eff = getEffectiveProductPricing(item);
+          const price = eff.sellingPriceMinor;
           const isVariable = item.type === 'variable' || (item.variations && item.variations.length > 0);
           const inStock = isProductInStock(item);
 
@@ -181,6 +183,11 @@ function ShowcaseRow({
                 >
                   {item.name}
                 </Link>
+                {eff.isScheduledActive && eff.saleEndDate && (
+                  <div className="mt-1.5">
+                    <SaleCountdownTimer endDate={eff.saleEndDate} variant="compact" />
+                  </div>
+                )}
               </div>
 
               <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between">

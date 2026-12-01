@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { Star, ShoppingCart, Heart, ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react';
 import productsData from '@/data/products.json';
 import ordersData from '@/data/orders.json';
-import { formatPriceLKR, isProductInStock } from '@/lib/catalog';
+import { formatPriceLKR, isProductInStock, getEffectiveProductPricing } from '@/lib/catalog';
+import SaleCountdownTimer from '@/components/SaleCountdownTimer';
 import { useWishlist } from '@/context/WishlistContext';
 import { resolveImageUrl } from '@/lib/image';
 
@@ -186,12 +187,11 @@ export default function BestSelling({ initialProducts, initialSalesCountMap }: B
           className="flex gap-4 overflow-x-auto no-scrollbar scroll-smooth pb-3"
         >
           {filteredProducts.map((product) => {
-            const displayPrice = product.salePriceMinor || product.minPriceMinor || product.regularPriceMinor || 0;
-            const regularPrice = product.regularPriceMinor && product.regularPriceMinor > displayPrice ? product.regularPriceMinor : null;
-            const hasSale = !!regularPrice;
-            const discountPct = hasSale
-              ? Math.round(((regularPrice - displayPrice) / regularPrice) * 100)
-              : null;
+            const eff = getEffectiveProductPricing(product);
+            const displayPrice = eff.sellingPriceMinor;
+            const regularPrice = eff.regularPriceMinor;
+            const hasSale = eff.isDiscountActive;
+            const discountPct = eff.discountPercent;
             const isVariable = product.type === 'variable' || (product.variations && product.variations.length > 0);
             const inStock = isProductInStock(product);
 
@@ -281,6 +281,11 @@ export default function BestSelling({ initialProducts, initialSalesCountMap }: B
                   >
                     {product.name}
                   </Link>
+                  {eff.isScheduledActive && eff.saleEndDate && (
+                    <div className="mt-1.5">
+                      <SaleCountdownTimer endDate={eff.saleEndDate} variant="compact" />
+                    </div>
+                  )}
                 </div>
 
                 {/* Price + Cart */}

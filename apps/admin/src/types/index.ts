@@ -35,6 +35,9 @@ export interface ProductVariationItem {
   sku?: string;
   regularPrice?: number;
   salePrice: number;
+  saleDiscountType?: 'fixed' | 'scheduled';
+  saleStartDate?: string | null;
+  saleEndDate?: string | null;
   costPrice?: number;
   stock: number;
   status?: string;
@@ -94,6 +97,9 @@ export interface ProductItem {
   salePrice: number;
   regularPriceMinor?: number;
   salePriceMinor?: number;
+  saleDiscountType?: 'fixed' | 'scheduled';
+  saleStartDate?: string | null;
+  saleEndDate?: string | null;
   costPrice?: number;
   stock: number;
   stockAlertLevel?: number;

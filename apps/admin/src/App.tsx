@@ -184,6 +184,9 @@ export default function App() {
                 : v.salePriceMinor
                 ? Math.round(Number(v.salePriceMinor) / 100)
                 : sPrice,
+            saleDiscountType: v.saleDiscountType === 'scheduled' ? 'scheduled' : 'fixed',
+            saleStartDate: v.saleStartDate || null,
+            saleEndDate: v.saleEndDate || null,
             costPrice: 0,
             stock:
               v.stock !== undefined && v.stock !== null
@@ -243,6 +246,9 @@ export default function App() {
         type: isVar ? 'variable' : 'simple',
         regularPrice: regPrice,
         salePrice: sPrice,
+        saleDiscountType: apiItem.saleDiscountType === 'scheduled' ? 'scheduled' : 'fixed',
+        saleStartDate: apiItem.saleStartDate || null,
+        saleEndDate: apiItem.saleEndDate || null,
         costPrice: apiItem.costPrice ? Number(apiItem.costPrice) : 0,
         stock,
         stockAlertLevel: apiItem.stockAlertLevel ? Number(apiItem.stockAlertLevel) : 5,
@@ -360,6 +366,9 @@ export default function App() {
                               : v.salePriceMinor
                               ? Math.round(Number(v.salePriceMinor) / 100)
                               : p.salePrice,
+                          saleDiscountType: v.saleDiscountType === 'scheduled' ? 'scheduled' : 'fixed',
+                          saleStartDate: v.saleStartDate || null,
+                          saleEndDate: v.saleEndDate || null,
                           costPrice: 0,
                           stock:
                             v.stock !== undefined && v.stock !== null
@@ -428,6 +437,11 @@ export default function App() {
                     type: finalType,
                     regularPrice: resolvedRegPrice,
                     salePrice: resolvedSalePrice,
+                    saleDiscountType: apiItem.saleDiscountType !== undefined
+                      ? (apiItem.saleDiscountType === 'scheduled' ? 'scheduled' : 'fixed')
+                      : (p.saleDiscountType || 'fixed'),
+                    saleStartDate: apiItem.saleStartDate !== undefined ? apiItem.saleStartDate : (p.saleStartDate || null),
+                    saleEndDate: apiItem.saleEndDate !== undefined ? apiItem.saleEndDate : (p.saleEndDate || null),
                     stock:
                       apiItem.stockQty !== undefined && apiItem.stockQty !== null
                         ? Number(apiItem.stockQty)

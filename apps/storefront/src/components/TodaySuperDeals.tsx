@@ -14,7 +14,8 @@ import {
 } from 'lucide-react';
 import productsData from '@/data/products.json';
 import initialHomepageData from '@/data/homepage.json';
-import { formatPriceLKR, isProductInStock } from '@/lib/catalog';
+import { formatPriceLKR, isProductInStock, getEffectiveProductPricing } from '@/lib/catalog';
+import SaleCountdownTimer from '@/components/SaleCountdownTimer';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { resolveImageUrl } from '@/lib/image';
@@ -160,19 +161,12 @@ export default function TodaySuperDeals({ initialConfig, initialProducts }: Toda
       .slice(0, 8);
   }
 
-  // Robust pricing resolver that extracts actual selling price & discount for every product type
+  // Robust pricing resolver that respects Fixed vs Scheduled Discount expiry dates
   const getProductPricing = (product: any) => {
-    let selling = product.salePriceMinor || product.minPriceMinor || product.regularPriceMinor || 0;
-    let regular = product.regularPriceMinor || 0;
+    const eff = getEffectiveProductPricing(product);
+    const selling = eff.sellingPriceMinor;
+    let regular = eff.regularPriceMinor || product.regularPriceMinor || 0;
 
-    // Check variations for variable products
-    if ((!selling || selling === 0) && product.variations && product.variations.length > 0) {
-      const v = product.variations[0];
-      selling = v.salePriceMinor || v.minPriceMinor || v.regularPriceMinor || 0;
-      regular = v.regularPriceMinor || 0;
-    }
-
-    // Fallback if regular price is lower or equal to selling
     if (!regular || regular <= selling) {
       regular = Math.round(selling * 1.2);
     }
@@ -182,7 +176,14 @@ export default function TodaySuperDeals({ initialConfig, initialProducts }: Toda
       ? Math.round(((regular - selling) / regular) * 100)
       : 15;
 
-    return { selling, regular, hasDiscount, discountPercent };
+    return {
+      selling,
+      regular,
+      hasDiscount,
+      discountPercent,
+      isScheduledActive: eff.isScheduledActive,
+      saleEndDate: eff.saleEndDate,
+    };
   };
 
   const scroll = (direction: 'left' | 'right') => {
@@ -241,7 +242,7 @@ export default function TodaySuperDeals({ initialConfig, initialProducts }: Toda
           className="flex gap-4 overflow-x-auto no-scrollbar scroll-smooth pb-3 -mx-4 px-4 sm:mx-0 sm:px-0"
         >
           {dealProducts.map((product: any) => {
-            const { selling, regular, hasDiscount, discountPercent } = getProductPricing(product);
+            const { selling, regular, hasDiscount, discountPercent, isScheduledActive, saleEndDate } = getProductPricing(product);
             const inWishlist = isInWishlist(String(product.id));
             const isOutOfStock = !isProductInStock(product);
 
@@ -311,6 +312,11 @@ export default function TodaySuperDeals({ initialConfig, initialProducts }: Toda
                     >
                       {product.name}
                     </Link>
+                    {isScheduledActive && saleEndDate && (
+                      <div className="mb-2">
+                        <SaleCountdownTimer endDate={saleEndDate} variant="compact" />
+                      </div>
+                    )}
                   </div>
 
                   <div>

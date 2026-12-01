@@ -6,9 +6,10 @@ import { useRouter } from 'next/navigation';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import PaymentInstallmentBoxes from '@/components/PaymentInstallmentBoxes';
+import SaleCountdownTimer from '@/components/SaleCountdownTimer';
 import productsData from '@/data/products.json';
 import categoriesData from '@/data/categories.json';
-import { formatPriceLKR, isProductInStock } from '@/lib/catalog';
+import { formatPriceLKR, isProductInStock, getEffectiveProductPricing } from '@/lib/catalog';
 import { useLiveProducts } from '@/lib/useLiveProducts';
 import { trackViewContent } from '@/lib/meta-pixel';
 import { useCart } from '@/context/CartContext';
@@ -306,46 +307,17 @@ export function ProductClientView({ slug, initialProduct }: { slug: string; init
     return product?.displayImage || product?.imageUrls?.[0] || '/placeholder-product.png';
   }, [userImage, matchedVariation, product]);
 
-  // Active price calculation
-  const activePriceMinor = useMemo(() => {
-    if (!product) return 0;
-    if (matchedVariation) {
-      if (typeof matchedVariation.salePriceMinor === 'number' && matchedVariation.salePriceMinor > 0) {
-        return matchedVariation.salePriceMinor;
-      }
-      if (typeof matchedVariation.salePrice === 'number' && matchedVariation.salePrice > 0) {
-        return Math.round(matchedVariation.salePrice * 100);
-      }
-      if (typeof matchedVariation.regularPriceMinor === 'number' && matchedVariation.regularPriceMinor > 0) {
-        return matchedVariation.regularPriceMinor;
-      }
-      if (typeof matchedVariation.regularPrice === 'number' && matchedVariation.regularPrice > 0) {
-        return Math.round(matchedVariation.regularPrice * 100);
-      }
-    }
-    return product.salePriceMinor || product.minPriceMinor || product.regularPriceMinor || 0;
-  }, [matchedVariation, product]);
+  // Clock state for live scheduled-sale auto-expiry (triggers immediate price reversion at 00:00:00)
+  const [priceClockMs, setPriceClockMs] = useState<number>(() => Date.now());
 
-  const activeRegularPriceMinor = useMemo(() => {
-    if (!product) return null;
-    if (matchedVariation) {
-      const reg = typeof matchedVariation.regularPriceMinor === 'number' && matchedVariation.regularPriceMinor > 0
-        ? matchedVariation.regularPriceMinor
-        : (typeof matchedVariation.regularPrice === 'number' && matchedVariation.regularPrice > 0 ? Math.round(matchedVariation.regularPrice * 100) : null);
-      const sale = typeof matchedVariation.salePriceMinor === 'number' && matchedVariation.salePriceMinor > 0
-        ? matchedVariation.salePriceMinor
-        : (typeof matchedVariation.salePrice === 'number' && matchedVariation.salePrice > 0 ? Math.round(matchedVariation.salePrice * 100) : reg);
+  // Effective active pricing (respects Fixed vs Scheduled Discount start/end dates!)
+  const effectivePricing = useMemo(() => {
+    return getEffectiveProductPricing(product, matchedVariation, priceClockMs);
+  }, [product, matchedVariation, priceClockMs]);
 
-      if (reg && sale && sale < reg) {
-        return reg;
-      }
-      return null;
-    }
-    if (product.salePriceMinor && product.regularPriceMinor && product.salePriceMinor < product.regularPriceMinor) {
-      return product.regularPriceMinor;
-    }
-    return null;
-  }, [matchedVariation, product]);
+  const activePriceMinor = effectivePricing.sellingPriceMinor;
+  const activeRegularPriceMinor = effectivePricing.regularPriceMinor;
+  const activeSaleEndDate = effectivePricing.isScheduledActive ? effectivePricing.saleEndDate : null;
 
   // Check if product has variations
   const isVariable = Boolean(product?.variations && product.variations.length > 0);
@@ -907,7 +879,7 @@ export function ProductClientView({ slug, initialProduct }: { slug: string; init
             </div>
 
             {/* Price Box */}
-            <div className="flex items-baseline gap-3">
+            <div className="flex flex-wrap items-baseline gap-3">
               {activeRegularPriceMinor && (
                 <span className="text-base sm:text-lg text-slate-400 line-through">
                   LKR {formatPriceLKR(activeRegularPriceMinor)}
@@ -916,7 +888,23 @@ export function ProductClientView({ slug, initialProduct }: { slug: string; init
               <span className="text-2xl sm:text-3xl font-black text-blue-600">
                 LKR {formatPriceLKR(activePriceMinor)}
               </span>
+              {discountPct && discountPct > 0 && (
+                <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-black">
+                  -{discountPct}% OFF
+                </span>
+              )}
             </div>
+
+            {/* Live Scheduled Sale Countdown Timer (shown only for active Scheduled Discounts) */}
+            {activeSaleEndDate && (
+              <SaleCountdownTimer
+                endDate={activeSaleEndDate}
+                savingsMinor={activeRegularPriceMinor ? Math.max(0, activeRegularPriceMinor - activePriceMinor) : 0}
+                discountPercent={discountPct}
+                variant="full"
+                onExpire={() => setPriceClockMs(Date.now() + 1000)}
+              />
+            )}
 
             {/* Payment Method Price Boxes */}
             <PaymentInstallmentBoxes

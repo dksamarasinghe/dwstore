@@ -8,7 +8,8 @@ import Footer from '@/components/Footer';
 import productsData from '@/data/products.json';
 import categoriesData from '@/data/categories.json';
 import brandsData from '@/data/brands.json';
-import { formatPriceLKR, isProductInStock } from '@/lib/catalog';
+import { formatPriceLKR, isProductInStock, getEffectiveProductPricing } from '@/lib/catalog';
+import SaleCountdownTimer from '@/components/SaleCountdownTimer';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { resolveImageUrl } from '@/lib/image';
@@ -799,12 +800,10 @@ function ShopContent() {
             ) : (
               <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
                 {paginatedProducts.map((product) => {
-                  const price = product.salePriceMinor || product.minPriceMinor || product.regularPriceMinor || 0;
-                  const regularPrice = product.regularPriceMinor || price;
-                  const discountPercent =
-                    regularPrice > price
-                      ? Math.round(((regularPrice - price) / regularPrice) * 100)
-                      : 0;
+                  const eff = getEffectiveProductPricing(product);
+                  const price = eff.sellingPriceMinor;
+                  const regularPrice = eff.regularPriceMinor || price;
+                  const discountPercent = eff.discountPercent || 0;
 
                   const isInStock = isProductInStock(product);
                   const isFavorited = isInWishlist(product.id);
@@ -907,6 +906,11 @@ function ShopContent() {
                         <h3 className="text-xs font-bold text-slate-800 line-clamp-2 leading-tight group-hover:text-blue-600 transition mb-2">
                           {product.name}
                         </h3>
+                        {eff.isScheduledActive && eff.saleEndDate && (
+                          <div className="mb-2">
+                            <SaleCountdownTimer endDate={eff.saleEndDate} variant="compact" />
+                          </div>
+                        )}
                       </Link>
 
                       <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
