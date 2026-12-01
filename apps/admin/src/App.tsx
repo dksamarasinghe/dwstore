@@ -409,18 +409,25 @@ export default function App() {
                                  apiItem.categorySlugs[0].replace(/-/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()))
                               : 'General'));
 
+                  const resolvedRegPrice =
+                    apiItem.regularPriceMinor !== undefined && apiItem.regularPriceMinor !== null && Number(apiItem.regularPriceMinor) > 0
+                      ? Math.round(Number(apiItem.regularPriceMinor) / 100)
+                      : (apiItem.regularPrice !== undefined && Number(apiItem.regularPrice) > 0 ? Number(apiItem.regularPrice) : p.regularPrice);
+                  const resolvedSalePrice =
+                    apiItem.salePriceMinor !== undefined && apiItem.salePriceMinor !== null && Number(apiItem.salePriceMinor) > 0
+                      ? Math.round(Number(apiItem.salePriceMinor) / 100)
+                      : (apiItem.salePrice !== undefined && apiItem.salePrice !== null && Number(apiItem.salePrice) > 0
+                          ? Number(apiItem.salePrice)
+                          : resolvedRegPrice);
+
                   return {
                     ...p,
                     category: resolvedCategory,
                     status: resolvedStatus,
                     productType: finalType,
                     type: finalType,
-                    regularPrice: apiItem.regularPriceMinor
-                      ? Math.round(apiItem.regularPriceMinor / 100)
-                      : p.regularPrice,
-                    salePrice: apiItem.salePriceMinor
-                      ? Math.round(apiItem.salePriceMinor / 100)
-                      : p.salePrice,
+                    regularPrice: resolvedRegPrice,
+                    salePrice: resolvedSalePrice,
                     stock:
                       apiItem.stockQty !== undefined && apiItem.stockQty !== null
                         ? Number(apiItem.stockQty)

@@ -28,6 +28,10 @@ export function getLiveDataDir(): string {
   if (process.env.LIVE_DATA_DIR && process.env.LIVE_DATA_DIR.trim()) {
     return path.resolve(process.env.LIVE_DATA_DIR.trim());
   }
+  // On Linux production VPS, prefer external persistent directory completely outside the Git repo
+  if (process.platform === 'linux' && fs.existsSync('/var/www/dwstore-data')) {
+    return '/var/www/dwstore-data';
+  }
   return path.join(getRepoRoot(), '.live-data');
 }
 
