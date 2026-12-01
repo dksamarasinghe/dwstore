@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import { getLiveMediaDir, getRepoRoot } from '@/lib/data-paths';
 
 const MIME_MAP: Record<string, string> = {
   '.jpg': 'image/jpeg',
@@ -114,11 +115,17 @@ export async function handleMediaGet(
 
     const targetFilename = segments[segments.length - 1];
 
+    const root = getRepoRoot();
     const searchDirs: string[] = [
+      getLiveMediaDir(),
+      path.join(root, 'apps', 'storefront', 'public', 'media'),
       path.join(process.cwd(), 'apps', 'storefront', 'public', 'media'),
       path.join(process.cwd(), 'public', 'media'),
+      path.join(root, 'apps', 'storefront', 'public'),
       path.join(process.cwd(), 'apps', 'storefront', 'public'),
       path.join(process.cwd(), 'public'),
+      '/var/www/dwstore.lk/apps/storefront/public/media',
+      '/var/www/dwstore.lk/public/media',
       '/var/www/dwstore/apps/storefront/public/media',
       '/var/www/dwstore/public/media',
       '/var/www/dwstore/apps/storefront/public',

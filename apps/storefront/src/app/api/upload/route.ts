@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import { getLiveMediaDir, getRepoRoot } from '@/lib/data-paths';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,9 +30,14 @@ const ALLOWED_FOLDERS = [
  * Returns all candidate directories where public/media lives across local dev & VPS deployments
  */
 function getMediaBaseDirs(): string[] {
+  const root = getRepoRoot();
   const candidates = [
+    getLiveMediaDir(),
+    path.join(root, 'apps', 'storefront', 'public', 'media'),
     path.join(process.cwd(), 'apps', 'storefront', 'public', 'media'),
     path.join(process.cwd(), 'public', 'media'),
+    '/var/www/dwstore.lk/apps/storefront/public/media',
+    '/var/www/dwstore.lk/public/media',
     '/var/www/dwstore/apps/storefront/public/media',
     '/var/www/dwstore/public/media',
     path.resolve(process.cwd(), '..', 'storefront', 'public', 'media'),

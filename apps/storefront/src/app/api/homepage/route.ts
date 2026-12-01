@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
 import { readDataJson, writeDataJson } from '@/lib/data-paths';
 import { globalMemoryCache } from '@/lib/cache';
 
@@ -65,17 +63,7 @@ function getHomepageConfig() {
   const cached = globalMemoryCache.get(HOMEPAGE_CACHE_KEY, HOMEPAGE_CACHE_TTL);
   if (cached) return sanitizeHomepageConfig(cached);
 
-  let data = readDataJson('homepage.json', null);
-  try {
-    const backupPath = path.join(process.cwd(), 'homepage-persistent-backup.json');
-    if (fs.existsSync(backupPath)) {
-      const backupData = JSON.parse(fs.readFileSync(backupPath, 'utf-8'));
-      if (backupData && typeof backupData === 'object') {
-        data = { ...(data || {}), ...backupData };
-      }
-    }
-  } catch {}
-
+  const data = readDataJson('homepage.json', null);
   if (data) {
     const clean = sanitizeHomepageConfig(data);
     globalMemoryCache.set(HOMEPAGE_CACHE_KEY, clean);
@@ -177,12 +165,6 @@ export async function POST(req: NextRequest) {
     const cleanMerged = sanitizeHomepageConfig(mergedConfig);
     writeDataJson('homepage.json', cleanMerged);
     globalMemoryCache.set(HOMEPAGE_CACHE_KEY, cleanMerged);
-
-    // Save persistent untracked backup on VPS to guard against git reset --hard
-    try {
-      const backupPath = path.join(process.cwd(), 'homepage-persistent-backup.json');
-      fs.writeFileSync(backupPath, JSON.stringify(cleanMerged, null, 2), 'utf-8');
-    } catch {}
 
     return NextResponse.json(
       { success: true, message: 'Homepage configuration updated successfully', config: cleanMerged },

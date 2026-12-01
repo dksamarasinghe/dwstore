@@ -1,16 +1,4 @@
-import fs from 'fs';
-import path from 'path';
-
-function getGatewaysFilePath(): string {
-  const p1 = path.join(process.cwd(), 'apps', 'storefront', 'src', 'data', 'payment-gateways.json');
-  if (fs.existsSync(p1)) return p1;
-  const p2 = path.join(process.cwd(), 'src', 'data', 'payment-gateways.json');
-  if (fs.existsSync(p2)) return p2;
-  if (process.cwd().endsWith('storefront')) {
-    return p2;
-  }
-  return p1;
-}
+import { readDataJson, writeDataJson } from '@/lib/data-paths';
 
 export interface BankAccount {
   id: string;
@@ -140,21 +128,17 @@ const DEFAULT_CONFIG: PaymentGatewaysConfig = {
 };
 
 export function getPaymentGatewaysConfig(): PaymentGatewaysConfig {
-  const filePath = getGatewaysFilePath();
   try {
-    if (fs.existsSync(filePath)) {
-      const data = fs.readFileSync(filePath, 'utf-8');
-      const parsed = JSON.parse(data);
-      return {
-        ...DEFAULT_CONFIG,
-        ...parsed,
-        payhere: { ...DEFAULT_CONFIG.payhere, ...parsed.payhere },
-        koko: { ...DEFAULT_CONFIG.koko, ...parsed.koko },
-        payzy: { ...DEFAULT_CONFIG.payzy, ...parsed.payzy },
-        bank: { ...DEFAULT_CONFIG.bank, ...parsed.bank },
-        cod: { ...DEFAULT_CONFIG.cod, ...parsed.cod },
-      };
-    }
+    const parsed = readDataJson<Partial<PaymentGatewaysConfig>>('payment-gateways.json', DEFAULT_CONFIG) || {};
+    return {
+      ...DEFAULT_CONFIG,
+      ...parsed,
+      payhere: { ...DEFAULT_CONFIG.payhere, ...(parsed.payhere || {}) },
+      koko: { ...DEFAULT_CONFIG.koko, ...(parsed.koko || {}) },
+      payzy: { ...DEFAULT_CONFIG.payzy, ...(parsed.payzy || {}) },
+      bank: { ...DEFAULT_CONFIG.bank, ...(parsed.bank || {}) },
+      cod: { ...DEFAULT_CONFIG.cod, ...(parsed.cod || {}) },
+    };
   } catch (err) {
     console.error('Error reading payment gateways config:', err);
   }
@@ -162,20 +146,18 @@ export function getPaymentGatewaysConfig(): PaymentGatewaysConfig {
 }
 
 export function savePaymentGatewaysConfig(updated: Partial<PaymentGatewaysConfig>): boolean {
-  const filePath = getGatewaysFilePath();
   try {
     const current = getPaymentGatewaysConfig();
     const merged: PaymentGatewaysConfig = {
       ...current,
       ...updated,
-      payhere: { ...current.payhere, ...updated.payhere },
-      koko: { ...current.koko, ...updated.koko },
-      payzy: { ...current.payzy, ...updated.payzy },
-      bank: { ...current.bank, ...updated.bank },
-      cod: { ...current.cod, ...updated.cod },
+      payhere: { ...current.payhere, ...(updated.payhere || {}) },
+      koko: { ...current.koko, ...(updated.koko || {}) },
+      payzy: { ...current.payzy, ...(updated.payzy || {}) },
+      bank: { ...current.bank, ...(updated.bank || {}) },
+      cod: { ...current.cod, ...(updated.cod || {}) },
     };
-    fs.writeFileSync(filePath, JSON.stringify(merged, null, 2), 'utf-8');
-    return true;
+    return writeDataJson('payment-gateways.json', merged);
   } catch (err) {
     console.error('Error saving payment gateways config:', err);
     return false;

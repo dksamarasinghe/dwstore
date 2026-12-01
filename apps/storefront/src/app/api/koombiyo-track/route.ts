@@ -1,20 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
+import { readDataJson, writeDataJson } from '@/lib/data-paths';
 
 export const dynamic = 'force-dynamic';
 
-const ORDERS_FILE = path.join(process.cwd(), 'src', 'data', 'orders.json');
-
 function getLocalOrders() {
-  try {
-    if (fs.existsSync(ORDERS_FILE)) {
-      return JSON.parse(fs.readFileSync(ORDERS_FILE, 'utf-8'));
-    }
-  } catch (err) {
-    console.error('Error reading orders:', err);
-  }
-  return [];
+  return readDataJson<any[]>('orders.json', []);
 }
 
 const CORS_HEADERS = {
@@ -133,7 +123,7 @@ export async function POST(req: NextRequest) {
             }
           }
           if (hasChange) {
-            fs.writeFileSync(ORDERS_FILE, JSON.stringify(allOrders, null, 2), 'utf-8');
+            writeDataJson('orders.json', allOrders);
           }
         } catch (syncErr) {
           console.warn('Auto-status update error:', syncErr);

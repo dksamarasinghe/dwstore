@@ -45,5 +45,6 @@ Thumbs.db
 # Temporary test / scratch files
 coverage/
 .temp/
+.live-data/
 *-persistent-backup.json
 *-live-backup.json

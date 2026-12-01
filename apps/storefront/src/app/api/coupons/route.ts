@@ -1,40 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
+import { readDataJson, writeDataJson } from '@/lib/data-paths';
 
 export const dynamic = 'force-dynamic';
 
-function getCouponsFilePath(): string {
-  const p1 = path.join(process.cwd(), 'apps', 'storefront', 'src', 'data', 'coupons.json');
-  if (fs.existsSync(p1)) return p1;
-  const p2 = path.join(process.cwd(), 'src', 'data', 'coupons.json');
-  if (fs.existsSync(p2)) return p2;
-  return p1;
-}
-
 function readCoupons(): any[] {
-  try {
-    const filePath = getCouponsFilePath();
-    if (fs.existsSync(filePath)) {
-      const data = fs.readFileSync(filePath, 'utf-8');
-      return JSON.parse(data);
-    }
-  } catch (err) {
-    console.error('Error reading coupons:', err);
-  }
-  return [];
+  return readDataJson<any[]>('coupons.json', []);
 }
 
 function writeCoupons(coupons: any[]): boolean {
-  try {
-    const filePath = getCouponsFilePath();
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, JSON.stringify(coupons, null, 2), 'utf-8');
-    return true;
-  } catch (err) {
-    console.error('Error writing coupons:', err);
-    return false;
-  }
+  return writeDataJson('coupons.json', coupons);
 }
 
 const CORS_HEADERS = {
