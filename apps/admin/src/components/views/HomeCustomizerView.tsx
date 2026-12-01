@@ -28,7 +28,8 @@ import {
   Award,
   FolderTree,
   ShieldCheck,
-  Zap
+  Zap,
+  Snowflake
 } from 'lucide-react';
 import { ProductItem, CategoryItem, BrandItem } from '../../types';
 import { getStorefrontUrl } from '../../config';
@@ -50,7 +51,7 @@ export const HomeCustomizerView: React.FC<HomeCustomizerViewProps> = ({
   showNotification,
   setActiveTab,
 }) => {
-  const [activeSection, setActiveSection] = useState<'hero' | 'brands' | 'banners' | 'categories' | 'deals' | 'bento' | 'spotlight' | 'popup'>('hero');
+  const [activeSection, setActiveSection] = useState<'hero' | 'brands' | 'banners' | 'categories' | 'deals' | 'bento' | 'spotlight' | 'popup' | 'christmas'>('hero');
   const [activeHeroBox, setActiveHeroBox] = useState<'mainBox' | 'sideBox1' | 'sideBox2'>('mainBox');
   const [activeSlideIndex, setActiveSlideIndex] = useState<number>(0);
   const [activeBentoBoxIndex, setActiveBentoBoxIndex] = useState<number>(0);
@@ -248,6 +249,13 @@ export const HomeCustomizerView: React.FC<HomeCustomizerViewProps> = ({
       buttonText: 'Browse Deals',
       buttonLink: '/shop',
       buttonAlignment: 'center'
+    },
+    christmasMode: {
+      enabled: true,
+      showSantaSleigh: true,
+      showSnowfall: true,
+      snowIntensity: 'medium',
+      sleighSpeedSeconds: 18
     }
   };
 
@@ -1038,6 +1046,23 @@ export const HomeCustomizerView: React.FC<HomeCustomizerViewProps> = ({
           ) : (
             <span className="ms-2 badge bg-secondary-subtle text-muted" style={{ fontSize: '10px' }}>
               Disabled
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          className={activeSection === 'christmas' ? 'on' : ''}
+          onClick={() => setActiveSection('christmas')}
+        >
+          <Snowflake size={16} className="me-1.5 text-danger" />
+          Christmas Mode
+          {config?.christmasMode?.enabled !== false ? (
+            <span className="ms-2 badge bg-danger-subtle text-danger border border-danger-subtle" style={{ fontSize: '10px' }}>
+              Active
+            </span>
+          ) : (
+            <span className="ms-2 badge bg-secondary-subtle text-muted" style={{ fontSize: '10px' }}>
+              Off
             </span>
           )}
         </button>
@@ -5768,6 +5793,296 @@ export const HomeCustomizerView: React.FC<HomeCustomizerViewProps> = ({
                     </div>
                   </div>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ────────────────────────────────────────────────────────────── */}
+      {/* SECTION 9: SEASONAL CHRISTMAS MODE (SANTA SLEIGH & SNOWFALL)   */}
+      {/* ────────────────────────────────────────────────────────────── */}
+      {activeSection === 'christmas' && (
+        <div className="d-flex flex-column gap-4">
+          {/* Master Enable/Disable Toggle Card */}
+          <div className="card-x p-4">
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+              <div className="d-flex align-items-center gap-3">
+                <div
+                  className="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                  style={{
+                    width: '46px',
+                    height: '46px',
+                    background: 'linear-gradient(135deg, #dc2626 0%, #991b1b 100%)',
+                    color: '#fff',
+                    boxShadow: '0 4px 12px rgba(220, 38, 38, 0.25)',
+                  }}
+                >
+                  <Snowflake size={24} />
+                </div>
+                <div>
+                  <h5 className="fw-bold mb-1" style={{ fontSize: '16px' }}>
+                    🎄 Christmas Festive Mode (December Special)
+                  </h5>
+                  <p className="text-muted mb-0" style={{ fontSize: '13px' }}>
+                    Enable flying Santa Claus with 4 Reindeer above the Hero Section and gentle falling snowflakes across the entire website.
+                  </p>
+                </div>
+              </div>
+
+              <div className="form-check form-switch d-flex align-items-center gap-2 m-0">
+                <input
+                  className="form-check-input"
+                  type="checkbox"
+                  role="switch"
+                  id="christmasModeMasterSwitch"
+                  style={{ width: '48px', height: '24px', cursor: 'pointer' }}
+                  checked={config?.christmasMode?.enabled !== false}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    const updated = {
+                      ...config,
+                      christmasMode: {
+                        showSantaSleigh: true,
+                        showSnowfall: true,
+                        snowIntensity: 'medium',
+                        sleighSpeedSeconds: 18,
+                        ...(config?.christmasMode || {}),
+                        enabled: checked,
+                      },
+                    };
+                    setConfig(updated);
+                    saveConfigImmediately(
+                      updated,
+                      checked ? 'Christmas Mode ENABLED live on Storefront!' : 'Christmas Mode DISABLED on Storefront.'
+                    );
+                  }}
+                />
+                <label
+                  className="form-check-label fw-bold"
+                  htmlFor="christmasModeMasterSwitch"
+                  style={{ fontSize: '13px', cursor: 'pointer' }}
+                >
+                  {config?.christmasMode?.enabled !== false ? 'Christmas Mode ON' : 'Christmas Mode OFF'}
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* Granular Controls & Live Visual Preview */}
+          <div className="row g-4">
+            <div className="col-12 col-lg-7">
+              <div className="card-x p-4 h-100 d-flex flex-column gap-4">
+                <h6 className="fw-bold mb-0 pb-2 border-bottom" style={{ fontSize: '14px' }}>
+                  Animation Controls
+                </h6>
+
+                {/* Santa & Reindeer Sleigh Toggle */}
+                <div className="d-flex align-items-center justify-content-between p-3 rounded-3 border" style={{ background: 'var(--bg)' }}>
+                  <div>
+                    <div className="fw-bold" style={{ fontSize: '13.5px' }}>
+                      🦌 Flying Santa &amp; Reindeer Sleigh
+                    </div>
+                    <small className="text-muted">
+                      Displays Santa Claus &amp; 4 reindeer gliding smoothly above the Hero Section.
+                    </small>
+                  </div>
+                  <div className="form-check form-switch m-0">
+                    <input
+                      className="form-check-input"
+                      type="checkbox"
+                      role="switch"
+                      style={{ width: '42px', height: '22px', cursor: 'pointer' }}
+                      disabled={config?.christmasMode?.enabled === false}
+                      checked={config?.christmasMode?.showSantaSleigh !== false}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        const updated = {
+                          ...config,
+                          christmasMode: {
+                            enabled: true,
+                            showSnowfall: true,
+                            snowIntensity: 'medium',
+                            sleighSpeedSeconds: 18,
+                            ...(config?.christmasMode || {}),
+                            showSantaSleigh: checked,
+                          },
+                        };
+                        setConfig(updated);
+                        saveConfigImmediately(updated, checked ? 'Santa Sleigh animation enabled.' : 'Santa Sleigh animation hidden.');
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Falling Snowflakes Toggle */}
+                <div className="d-flex align-items-center justify-content-between p-3 rounded-3 border" style={{ background: 'var(--bg)' }}>
+                  <div>
+                    <div className="fw-bold" style={{ fontSize: '13.5px' }}>
+                      ❄️ Falling Snowflakes Overlay
+                    </div>
+                    <small className="text-muted">
+                      Smooth 60fps snowflakes falling gently across the entire website without blocking clicks.
+                    </small>
+                  </div>
+                  <div className="form-check form-switch m-0">
+                    <input
+                      className="form-check-input"
+                      type="checkbox"
+                      role="switch"
+                      style={{ width: '42px', height: '22px', cursor: 'pointer' }}
+                      disabled={config?.christmasMode?.enabled === false}
+                      checked={config?.christmasMode?.showSnowfall !== false}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        const updated = {
+                          ...config,
+                          christmasMode: {
+                            enabled: true,
+                            showSantaSleigh: true,
+                            snowIntensity: 'medium',
+                            sleighSpeedSeconds: 18,
+                            ...(config?.christmasMode || {}),
+                            showSnowfall: checked,
+                          },
+                        };
+                        setConfig(updated);
+                        saveConfigImmediately(updated, checked ? 'Snowfall effect enabled.' : 'Snowfall effect hidden.');
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Snow Intensity Selector */}
+                <div>
+                  <label className="fw-bold d-block mb-2" style={{ fontSize: '13px' }}>
+                    Snowfall Density
+                  </label>
+                  <div className="d-flex gap-2">
+                    {(['light', 'medium', 'heavy'] as const).map((level) => {
+                      const active = (config?.christmasMode?.snowIntensity || 'medium') === level;
+                      return (
+                        <button
+                          key={level}
+                          type="button"
+                          disabled={config?.christmasMode?.enabled === false}
+                          onClick={() => {
+                            const updated = {
+                              ...config,
+                              christmasMode: {
+                                enabled: true,
+                                showSantaSleigh: true,
+                                showSnowfall: true,
+                                sleighSpeedSeconds: 18,
+                                ...(config?.christmasMode || {}),
+                                snowIntensity: level,
+                              },
+                            };
+                            setConfig(updated);
+                          }}
+                          className={`btn btn-sm flex-fill fw-bold text-capitalize ${
+                            active ? 'btn-primary' : 'btn-outline-secondary'
+                          }`}
+                          style={{ borderRadius: '10px', padding: '8px 12px' }}
+                        >
+                          {level}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Sleigh Flight Speed */}
+                <div>
+                  <label className="fw-bold d-block mb-2" style={{ fontSize: '13px' }}>
+                    Santa Sleigh Flight Speed
+                  </label>
+                  <div className="d-flex gap-2">
+                    {[
+                      { label: 'Slow (24s)', val: 24 },
+                      { label: 'Normal (18s)', val: 18 },
+                      { label: 'Fast (12s)', val: 12 },
+                    ].map((opt) => {
+                      const active = (Number(config?.christmasMode?.sleighSpeedSeconds) || 18) === opt.val;
+                      return (
+                        <button
+                          key={opt.val}
+                          type="button"
+                          disabled={config?.christmasMode?.enabled === false}
+                          onClick={() => {
+                            const updated = {
+                              ...config,
+                              christmasMode: {
+                                enabled: true,
+                                showSantaSleigh: true,
+                                showSnowfall: true,
+                                snowIntensity: 'medium',
+                                ...(config?.christmasMode || {}),
+                                sleighSpeedSeconds: opt.val,
+                              },
+                            };
+                            setConfig(updated);
+                          }}
+                          className={`btn btn-sm flex-fill fw-bold ${
+                            active ? 'btn-dark' : 'btn-outline-secondary'
+                          }`}
+                          style={{ borderRadius: '10px', padding: '8px 12px' }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Visual Preview */}
+            <div className="col-12 col-lg-5">
+              <div className="card-x p-4 h-100 d-flex flex-column justify-content-between">
+                <div>
+                  <h6 className="fw-bold mb-3 pb-2 border-bottom" style={{ fontSize: '14px' }}>
+                    Storefront Preview
+                  </h6>
+                  <div
+                    className="rounded-3 overflow-hidden position-relative border"
+                    style={{
+                      background: 'linear-gradient(180deg, #ffffff 0%, #ffffff 32%, #0b132b 32%, #111d3a 100%)',
+                      minHeight: '220px',
+                      padding: '16px',
+                    }}
+                  >
+                    <div className="text-muted fw-bold text-uppercase" style={{ fontSize: '10px', letterSpacing: '1px' }}>
+                      Header Bar
+                    </div>
+                    <div className="mt-2 d-flex justify-content-center position-relative" style={{ zIndex: 2 }}>
+                      <img
+                        src={`${getStorefrontUrl()}/christmas-santa-sleigh.png`}
+                        alt="Santa Claus & 4 Reindeer Sleigh"
+                        style={{
+                          width: '88%',
+                          maxWidth: '300px',
+                          height: 'auto',
+                          opacity: config?.christmasMode?.enabled !== false && config?.christmasMode?.showSantaSleigh !== false ? 1 : 0.25,
+                          filter: 'drop-shadow(0 6px 12px rgba(0,0,0,0.4))',
+                        }}
+                      />
+                    </div>
+                    <div className="text-center mt-3">
+                      <span className="badge bg-primary-subtle text-primary" style={{ fontSize: '10px' }}>
+                        HERO SECTION BANNER
+                      </span>
+                      <div className="text-white-50 mt-1" style={{ fontSize: '11px' }}>
+                        {config?.christmasMode?.enabled !== false
+                          ? '❄️ Santa Sleigh & Snowfall Active'
+                          : 'Christmas Mode Currently Disabled'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <small className="text-muted mt-3 d-block">
+                  Tip: Toggle the master switch above at any time (e.g. after December) to turn off all Christmas animations instantly.
+                </small>
               </div>
             </div>
           </div>

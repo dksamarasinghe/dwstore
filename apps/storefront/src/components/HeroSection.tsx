@@ -10,8 +10,6 @@ import {
   Zap,
   ChevronLeft,
   ChevronRight,
-  Play,
-  Pause,
 } from 'lucide-react';
 import initialHomepageData from '@/data/homepage.json';
 import { resolveImageUrl } from '@/lib/image';
@@ -146,17 +144,8 @@ export default function HeroSection({ initialData }: HeroSectionProps) {
                       <ChevronRight className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
                     </button>
 
-                    {/* Dots and Pause Pill Indicator (matching image 4) */}
-                    <div className="absolute bottom-2 right-2 sm:bottom-4 sm:right-4 z-20 flex items-center gap-1 sm:gap-1.5 bg-black/50 backdrop-blur-md px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full border border-white/20 scale-90 sm:scale-100 origin-bottom-right">
-                      <button
-                        type="button"
-                        onClick={() => setIsPaused((p) => !p)}
-                        className="text-white hover:text-blue-400 p-0.5"
-                        title={isPaused ? 'Resume auto-slide' : 'Pause auto-slide'}
-                      >
-                        {isPaused ? <Play className="w-2.5 h-2.5 sm:w-3 sm:h-3" /> : <Pause className="w-2.5 h-2.5 sm:w-3 sm:h-3" />}
-                      </button>
-                      <div className="w-px h-2.5 sm:h-3 bg-white/30 mx-0.5" />
+                    {/* Slide Dot Indicators */}
+                    <div className="absolute bottom-2 right-2 sm:bottom-4 sm:right-4 z-20 flex items-center gap-1 sm:gap-1.5 bg-black/50 backdrop-blur-md px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full border border-white/20 scale-90 sm:scale-100 origin-bottom-right">
                       {slides.map((_: any, idx: number) => (
                         <button
                           key={idx}

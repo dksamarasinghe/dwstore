@@ -63,8 +63,17 @@ function getHomepageConfig() {
   const cached = globalMemoryCache.get(HOMEPAGE_CACHE_KEY, HOMEPAGE_CACHE_TTL);
   if (cached) return sanitizeHomepageConfig(cached);
 
-  const data = readDataJson('homepage.json', null);
+  const data = readDataJson<any>('homepage.json', null);
   if (data) {
+    if (!data.christmasMode) {
+      data.christmasMode = {
+        enabled: true,
+        showSantaSleigh: true,
+        showSnowfall: true,
+        snowIntensity: 'medium',
+        sleighSpeedSeconds: 18,
+      };
+    }
     const clean = sanitizeHomepageConfig(data);
     globalMemoryCache.set(HOMEPAGE_CACHE_KEY, clean);
     return clean;
@@ -159,6 +168,25 @@ export async function POST(req: NextRequest) {
         enabled: typeof config?.entryPopup?.enabled === 'boolean'
           ? config.entryPopup.enabled
           : (existing?.entryPopup?.enabled ?? false),
+      },
+      christmasMode: {
+        ...(existing.christmasMode || {
+          enabled: true,
+          showSantaSleigh: true,
+          showSnowfall: true,
+          snowIntensity: 'medium',
+          sleighSpeedSeconds: 18,
+        }),
+        ...(config.christmasMode || {}),
+        enabled: typeof config?.christmasMode?.enabled === 'boolean'
+          ? config.christmasMode.enabled
+          : (existing?.christmasMode?.enabled ?? true),
+        showSantaSleigh: typeof config?.christmasMode?.showSantaSleigh === 'boolean'
+          ? config.christmasMode.showSantaSleigh
+          : (existing?.christmasMode?.showSantaSleigh ?? true),
+        showSnowfall: typeof config?.christmasMode?.showSnowfall === 'boolean'
+          ? config.christmasMode.showSnowfall
+          : (existing?.christmasMode?.showSnowfall ?? true),
       },
     };
 

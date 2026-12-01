@@ -16,6 +16,7 @@ import GoogleReviewsSlider from '@/components/GoogleReviewsSlider';
 import StoreVideoBanner from '@/components/StoreVideoBanner';
 import EntryPopupBanner from '@/components/EntryPopupBanner';
 import Footer from '@/components/Footer';
+import { ChristmasSantaTrack } from '@/components/ChristmasEffects';
 
 import { readDataJson } from '@/lib/data-paths';
 
@@ -110,6 +111,9 @@ export default function HomePage() {
     <main className="min-h-screen flex flex-col bg-white">
       {/* 1. Header with Top Announcement Bar, Main Navigation & Sub-nav */}
       <Header />
+
+      {/* 1.5. Seasonal Christmas Mode: Flying Santa & Reindeer Sleigh above Hero */}
+      <ChristmasSantaTrack initialConfig={config?.christmasMode} />
 
       {/* 2. Hero Section (Customizable 3 Boxes) */}
       <HeroSection initialData={config?.hero} />
