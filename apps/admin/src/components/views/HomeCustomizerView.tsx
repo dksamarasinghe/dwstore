@@ -5825,7 +5825,7 @@ export const HomeCustomizerView: React.FC<HomeCustomizerViewProps> = ({
                     🎄 Christmas Festive Mode (December Special)
                   </h5>
                   <p className="text-muted mb-0" style={{ fontSize: '13px' }}>
-                    Enable flying Santa Claus with 4 Reindeer above the Hero Section and gentle falling snowflakes across the entire website.
+                    Enable animated Santa Claus with 4 galloping reindeer flying across the middle of the Hero Section and gentle falling snowflakes across the entire website.
                   </p>
                 </div>
               </div>
@@ -5884,7 +5884,7 @@ export const HomeCustomizerView: React.FC<HomeCustomizerViewProps> = ({
                       🦌 Flying Santa &amp; Reindeer Sleigh
                     </div>
                     <small className="text-muted">
-                      Displays Santa Claus &amp; 4 reindeer gliding smoothly above the Hero Section.
+                      Displays Santa Claus &amp; 4 animated galloping reindeer flying smoothly across the middle of the Hero Section.
                     </small>
                   </div>
                   <div className="form-check form-switch m-0">

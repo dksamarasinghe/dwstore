@@ -112,11 +112,11 @@ export default function HomePage() {
       {/* 1. Header with Top Announcement Bar, Main Navigation & Sub-nav */}
       <Header />
 
-      {/* 1.5. Seasonal Christmas Mode: Flying Santa & Reindeer Sleigh above Hero */}
-      <ChristmasSantaTrack initialConfig={config?.christmasMode} />
-
-      {/* 2. Hero Section (Customizable 3 Boxes) */}
-      <HeroSection initialData={config?.hero} />
+      {/* 2. Hero Section (Customizable 3 Boxes) + Seasonal Flying Santa Sleigh across the middle */}
+      <div className="relative overflow-x-clip">
+        <HeroSection initialData={config?.hero} />
+        <ChristmasSantaTrack initialConfig={config?.christmasMode} />
+      </div>
 
       {/* 3. Brand Logos Bar */}
       {isBrandsEnabled && (
