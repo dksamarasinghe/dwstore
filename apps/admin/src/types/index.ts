@@ -168,7 +168,7 @@ export interface OrderItem {
   carrier?: 'Koombiyo Delivery' | string;
   trackingNumber?: string;
   dispatchedDate?: string;
-  status: 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'returned' | string;
+  status: 'pending' | 'processing' | 'ready_to_ship' | 'shipped' | 'delivered' | 'cancelled' | 'returned' | string;
   paymentMethod: string;
   paymentStatus: 'Paid' | 'Unpaid' | 'Refunded' | string;
   total: number;

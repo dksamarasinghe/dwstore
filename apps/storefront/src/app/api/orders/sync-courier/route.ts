@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readDataJson, writeDataJson } from '@/lib/data-paths';
+import { sendOrderDeliveredEmail } from '@/lib/email';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +35,7 @@ async function handleSync() {
     const orders = getOrders();
     const shippedOrders = orders.filter(
       (o: any) =>
-        (o.status === 'shipped' || o.status === 'processing') &&
+        (o.status === 'shipped' || o.status === 'processing' || o.status === 'ready_to_ship') &&
         o.status !== 'cancelled' &&
         o.status !== 'refunded' &&
         o.status !== 'returned' &&
@@ -68,9 +69,14 @@ async function handleSync() {
             const rawStatus = (data.tracking.order_status || '').toLowerCase();
             // If Koombiyo marks it delivered or completed
             if (rawStatus.includes('deliver') || rawStatus.includes('complete')) {
+              const wasDelivered = order.status === 'delivered' || order.status === 'completed';
               order.status = 'delivered';
               order.paymentStatus = 'Paid';
+              order.deliveredAt = order.deliveredAt || new Date().toISOString();
               updatedOrders.push(order.orderId);
+              if (!wasDelivered) {
+                Promise.allSettled([sendOrderDeliveredEmail(order)]).catch(() => {});
+              }
             }
           }
         }

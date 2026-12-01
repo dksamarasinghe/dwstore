@@ -592,36 +592,45 @@ export async function sendOrderEmails(order: any) {
 
   const customerEmail = (order?.customer?.email || order?.customerEmail || order?.email || '').trim();
 
-  // 1. Send email to Customer
-  if (customerNotifyEnabled && customerEmail && customerEmail.includes('@')) {
-    try {
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: fromEmail,
-          to: [customerEmail],
-          reply_to: supportEmail,
-          replyTo: supportEmail,
-          subject: customerSubject,
-          html: generateCustomerEmailHtml(order),
-        }),
-      });
+  // 1. Send New Order Confirmation email to Customer
+  // IMPORTANT: For online payment gateways (Koko, PayHere, Payzy), ONLY send the customer new-order email once payment is completed (Paid).
+  const canSendCustomerNewOrderEmail = !isOnlineGateway || isPaid;
 
-      const data = await res.json();
-      if (res.ok) {
-        results.customerEmailSent = true;
-        console.log(`[Resend Success] Customer email sent to ${customerEmail} for order #${order.orderId} (ID: ${data.id})`);
-      } else {
-        results.errors.push({ type: 'customer', error: data });
-        console.error(`[Resend Error] Customer email failed for order #${order.orderId}:`, data);
+  if (customerNotifyEnabled && customerEmail && customerEmail.includes('@')) {
+    if (!canSendCustomerNewOrderEmail) {
+      console.log(
+        `[Resend Info] Holding customer new-order email for unpaid ${order.paymentMethod} order #${order.orderId} until payment is completed.`
+      );
+    } else {
+      try {
+        const res = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: fromEmail,
+            to: [customerEmail],
+            reply_to: supportEmail,
+            replyTo: supportEmail,
+            subject: customerSubject,
+            html: generateCustomerEmailHtml(order),
+          }),
+        });
+
+        const data = await res.json();
+        if (res.ok) {
+          results.customerEmailSent = true;
+          console.log(`[Resend Success] Customer email sent to ${customerEmail} for order #${order.orderId} (ID: ${data.id})`);
+        } else {
+          results.errors.push({ type: 'customer', error: data });
+          console.error(`[Resend Error] Customer email failed for order #${order.orderId}:`, data);
+        }
+      } catch (err: any) {
+        results.errors.push({ type: 'customer', error: err.message });
+        console.error(`[Resend Exception] Customer email error:`, err);
       }
-    } catch (err: any) {
-      results.errors.push({ type: 'customer', error: err.message });
-      console.error(`[Resend Exception] Customer email error:`, err);
     }
   }
 
@@ -668,4 +677,397 @@ export async function sendOrderEmails(order: any) {
 export async function sendPaymentReceivedEmail(order: any) {
   const paidOrder = { ...order, paymentStatus: 'Paid' };
   return sendOrderEmails(paidOrder);
+}
+
+const GOOGLE_REVIEW_URL = 'https://search.google.com/local/writereview?placeid=ChIJ64XMf3pR4joREiD39B8efx0';
+
+function resolveEmailSenderConfig() {
+  const emailConfig = readDataJson<any>('email-config.json', null) || {};
+  const apiKey = (process.env.RESEND_API_KEY || emailConfig.resendApiKey || '').trim();
+  const supportEmail = (process.env.SUPPORT_EMAIL || emailConfig.supportEmail || 'support@dwstore.lk').trim();
+  const rawFrom = (process.env.FROM_EMAIL || process.env.RESEND_FROM_EMAIL || emailConfig.fromEmail || 'DW Store <admin@dwstore.lk>').trim();
+  const fromEmail =
+    rawFrom.toLowerCase().includes('@gmail.com') ||
+    rawFrom.toLowerCase().includes('@yahoo.com') ||
+    !rawFrom.includes('@dwstore.lk')
+      ? 'DW Store <admin@dwstore.lk>'
+      : rawFrom;
+  const customerNotifyEnabled = emailConfig.customerEmailNotifications !== false;
+  return { apiKey, supportEmail, fromEmail, customerNotifyEnabled };
+}
+
+function resolveCustomerDisplayName(order: any): string {
+  const fromObj = order?.customer
+    ? `${order.customer.firstName || ''} ${order.customer.lastName || ''}`.trim()
+    : '';
+  return fromObj || order?.customerName || 'Valued Customer';
+}
+
+/**
+ * Generate HTML email when an order status changes to SHIPPED
+ */
+export function generateOrderShippedEmailHtml(order: any): string {
+  const customerName = resolveCustomerDisplayName(order);
+  const cleanOrderId = String(order?.orderId || '').replace(/^#+/, '');
+  const carrier = order?.carrier || 'Koombiyo Delivery';
+  const trackingNumber = (order?.trackingNumber || order?.courierTrackingNumber || '').trim();
+  const address = order?.shippingAddress || order?.customer?.address || '';
+  const city = order?.city || order?.customer?.city || '';
+  const district = order?.district || order?.customer?.district || '';
+  const totalMinor = order?.totalMinor || (order?.total ? Math.round(order.total * 100) : 0);
+
+  const itemsHtml = (order?.items || [])
+    .map((item: any) => {
+      const title = item.name || item.productTitle || 'DWstore Item';
+      const qty = item.quantity || 1;
+      const varText = item.variationText ? ` <span style="color:#64748b;font-size:12px;">(${item.variationText})</span>` : '';
+      return `
+        <tr>
+          <td style="padding: 10px 8px; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #1e293b; font-weight: 600;">
+            ${title}${varText}
+          </td>
+          <td style="padding: 10px 8px; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #475569; text-align: center;">
+            &times; ${qty}
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  return `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Your Order #${cleanOrderId} Has Been Shipped - DWStore.LK</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; padding: 24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width: 600px; width: 100%; background-color: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);">
+          <!-- Header -->
+          <tr>
+            <td style="background-color: #000000; padding: 26px 30px; text-align: center;">
+              <img
+                src="https://dwstore.lk/dwstore_logo_white.png"
+                alt="DWStore.LK"
+                width="190"
+                style="display: block; margin: 0 auto 8px auto; max-width: 190px; width: 100%; height: auto; border: 0;"
+              />
+              <p style="margin: 0; color: #94a3b8; font-size: 11px; letter-spacing: 1px; font-weight: 600; text-transform: uppercase;">
+                Sri Lanka's Trusted Tech Store
+              </p>
+            </td>
+          </tr>
+
+          <!-- Status Hero -->
+          <tr>
+            <td style="padding: 28px 30px 18px 30px;">
+              <div style="display: inline-block; background-color: #ede9fe; color: #6d28d9; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px; padding: 5px 12px; border-radius: 999px; margin-bottom: 12px;">
+                🚚 Order Shipped
+              </div>
+              <h2 style="margin: 0 0 12px 0; font-size: 22px; font-weight: 800; color: #0f172a;">
+                Great news, ${customerName}!
+              </h2>
+              <p style="margin: 0; font-size: 14px; color: #475569; line-height: 1.65;">
+                Your order <strong>#${cleanOrderId}</strong> has been handed over to our courier partner and is now on its way to you.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Courier & Tracking Card -->
+          <tr>
+            <td style="padding: 0 30px 20px 30px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;">
+                <tr>
+                  <td style="padding: 4px 0; font-size: 13px; color: #64748b;">Courier Service:</td>
+                  <td style="padding: 4px 0; font-size: 13px; color: #0f172a; font-weight: 700; text-align: right;">${carrier}</td>
+                </tr>
+                ${
+                  trackingNumber
+                    ? `
+                <tr>
+                  <td style="padding: 4px 0; font-size: 13px; color: #64748b;">Tracking / Waybill No:</td>
+                  <td style="padding: 4px 0; font-size: 14px; color: #2563eb; font-weight: 800; font-family: monospace; text-align: right;">${trackingNumber}</td>
+                </tr>`
+                    : ''
+                }
+                <tr>
+                  <td style="padding: 4px 0; font-size: 13px; color: #64748b;">Delivery Address:</td>
+                  <td style="padding: 4px 0; font-size: 13px; color: #0f172a; font-weight: 600; text-align: right;">
+                    ${address}${city ? `, ${city}` : ''}${district ? `, ${district}` : ''}
+                  </td>
+                </tr>
+                ${
+                  totalMinor > 0
+                    ? `
+                <tr>
+                  <td style="padding: 4px 0; font-size: 13px; color: #64748b;">Order Total:</td>
+                  <td style="padding: 4px 0; font-size: 13px; color: #0f172a; font-weight: 700; text-align: right;">LKR ${formatPriceLKR(totalMinor)} (${order?.paymentMethod || 'COD'})</td>
+                </tr>`
+                    : ''
+                }
+              </table>
+            </td>
+          </tr>
+
+          ${
+            itemsHtml
+              ? `
+          <!-- Items -->
+          <tr>
+            <td style="padding: 0 30px 20px 30px;">
+              <h4 style="margin: 0 0 8px 0; font-size: 12px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">
+                Items In This Shipment
+              </h4>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-top: 2px solid #e2e8f0;">
+                ${itemsHtml}
+              </table>
+            </td>
+          </tr>`
+              : ''
+          }
+
+          <!-- Track Order CTA -->
+          <tr>
+            <td style="padding: 6px 30px 28px 30px; text-align: center;">
+              <a
+                href="https://www.dwstore.lk/track-order${trackingNumber ? `?tracking=${encodeURIComponent(trackingNumber)}` : `?order=${encodeURIComponent(cleanOrderId)}`}"
+                style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 26px; border-radius: 10px; font-size: 13px; font-weight: 700; text-decoration: none;"
+              >
+                Track Your Order
+              </a>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color: #f1f5f9; padding: 20px 30px; text-align: center; border-top: 1px solid #e2e8f0;">
+              <p style="margin: 0 0 10px 0; font-size: 12px; color: #475569; font-weight: 600;">
+                Need assistance with your delivery?
+              </p>
+              <div>
+                <a href="https://wa.me/94756693358" style="display: inline-block; background-color: #059669; color: #ffffff; padding: 8px 16px; border-radius: 8px; font-size: 12px; font-weight: 700; text-decoration: none; margin: 4px;">
+                  WhatsApp: +94 75 669 3358
+                </a>
+                <a href="mailto:support@dwstore.lk" style="display: inline-block; background-color: #1e293b; color: #ffffff; padding: 8px 16px; border-radius: 8px; font-size: 12px; font-weight: 700; text-decoration: none; margin: 4px;">
+                  Email: support@dwstore.lk
+                </a>
+              </div>
+              <p style="margin: 14px 0 0 0; font-size: 11px; color: #94a3b8;">
+                DWStore.LK Showroom: No.55/1/2, Borella Road, Pannipitiya &bull; www.dwstore.lk
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+  `.trim();
+}
+
+/**
+ * Generate HTML email when an order status changes to DELIVERED (with clickable 5-star Google Review prompt)
+ */
+export function generateOrderDeliveredEmailHtml(order: any): string {
+  const customerName = resolveCustomerDisplayName(order);
+  const cleanOrderId = String(order?.orderId || '').replace(/^#+/, '');
+
+  return `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Your Order #${cleanOrderId} Has Been Delivered - DWStore.LK</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f8fafc; padding: 24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width: 600px; width: 100%; background-color: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);">
+          <!-- Header -->
+          <tr>
+            <td style="background-color: #000000; padding: 26px 30px; text-align: center;">
+              <img
+                src="https://dwstore.lk/dwstore_logo_white.png"
+                alt="DWStore.LK"
+                width="190"
+                style="display: block; margin: 0 auto 8px auto; max-width: 190px; width: 100%; height: auto; border: 0;"
+              />
+              <p style="margin: 0; color: #94a3b8; font-size: 11px; letter-spacing: 1px; font-weight: 600; text-transform: uppercase;">
+                Order Delivered &bull; #${cleanOrderId}
+              </p>
+            </td>
+          </tr>
+
+          <!-- Main Body Message -->
+          <tr>
+            <td style="padding: 32px 32px 16px 32px; font-size: 15px; line-height: 1.7; color: #1e293b;">
+              <p style="margin: 0 0 16px 0; font-weight: 700; font-size: 16px; color: #0f172a;">
+                Dear ${customerName},
+              </p>
+              <p style="margin: 0 0 16px 0;">
+                Thank you for choosing <strong>DWStore.LK</strong>.
+              </p>
+              <p style="margin: 0 0 16px 0;">
+                We are excited to inform you that your Order${cleanOrderId ? ` (<strong>#${cleanOrderId}</strong>)` : ''} has been successfully delivered.
+              </p>
+              <p style="margin: 0 0 16px 0;">
+                As we'd love to hear your thoughts on your new purchase, please do take a moment to write a review. This will also help other buyers get the right product(s).
+              </p>
+              <p style="margin: 0 0 24px 0;">
+                Thank you for shopping with DWStore.LK and we look forward to your next purchase. Stay safe!
+              </p>
+            </td>
+          </tr>
+
+          <!-- Clickable 5-Star Google Review Box -->
+          <tr>
+            <td style="padding: 0 32px 28px 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%); border: 1px solid #fde68a; border-radius: 14px; text-align: center;">
+                <tr>
+                  <td style="padding: 24px 20px;">
+                    <p style="margin: 0 0 12px 0; font-size: 15px; font-weight: 800; color: #0f172a;">
+                      Click the stars to review us
+                    </p>
+                    <div style="margin: 0 0 18px 0;">
+                      <a href="${GOOGLE_REVIEW_URL}" target="_blank" rel="noopener noreferrer" style="text-decoration: none; font-size: 38px; letter-spacing: 6px; color: #f59e0b; line-height: 1; display: inline-block;" title="Rate DWStore.LK on Google">
+                        &#9733;&#9733;&#9733;&#9733;&#9733;
+                      </a>
+                    </div>
+                    <div>
+                      <a
+                        href="${GOOGLE_REVIEW_URL}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 26px; border-radius: 10px; font-size: 13px; font-weight: 700; text-decoration: none; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);"
+                      >
+                        Write a Google Review
+                      </a>
+                    </div>
+                    <p style="margin: 16px 0 0 0; font-size: 13px; color: #475569; font-style: italic;">
+                      It's only a minute for you, but a huge help for us.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Sign-off -->
+          <tr>
+            <td style="padding: 0 32px 28px 32px; font-size: 14px; line-height: 1.7; color: #334155;">
+              <p style="margin: 0;">
+                Yours sincerely,<br />
+                <strong style="color: #0f172a;">DWStore.LK</strong>
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color: #f1f5f9; padding: 18px 30px; text-align: center; border-top: 1px solid #e2e8f0;">
+              <p style="margin: 0; font-size: 11px; color: #64748b;">
+                DWStore.LK Showroom: No.55/1/2, Borella Road, Pannipitiya &bull; Hotline / WhatsApp: +94 75 669 3358 &bull; Support: support@dwstore.lk
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+  `.trim();
+}
+
+/**
+ * Send Order Shipped email to Customer via Resend API
+ */
+export async function sendOrderShippedEmail(order: any) {
+  const { apiKey, supportEmail, fromEmail, customerNotifyEnabled } = resolveEmailSenderConfig();
+  const customerEmail = (order?.customer?.email || order?.customerEmail || order?.email || '').trim();
+
+  if (!apiKey || !customerNotifyEnabled || !customerEmail || !customerEmail.includes('@')) {
+    return { success: false, skipped: true };
+  }
+
+  const cleanOrderId = String(order?.orderId || '').replace(/^#+/, '');
+
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [customerEmail],
+        reply_to: supportEmail,
+        replyTo: supportEmail,
+        subject: `🚚 Your Order #${cleanOrderId} Has Been Shipped - DWStore.LK`,
+        html: generateOrderShippedEmailHtml(order),
+      }),
+    });
+
+    const data = await res.json();
+    if (res.ok) {
+      console.log(`[Resend Success] Shipped email sent to ${customerEmail} for order #${cleanOrderId} (ID: ${data.id})`);
+      return { success: true, id: data.id };
+    }
+    console.error(`[Resend Error] Shipped email failed for order #${cleanOrderId}:`, data);
+    return { success: false, error: data };
+  } catch (err: any) {
+    console.error(`[Resend Exception] Shipped email error:`, err);
+    return { success: false, error: err.message };
+  }
+}
+
+/**
+ * Send Order Delivered & Google Review Request email to Customer via Resend API
+ */
+export async function sendOrderDeliveredEmail(order: any) {
+  const { apiKey, supportEmail, fromEmail, customerNotifyEnabled } = resolveEmailSenderConfig();
+  const customerEmail = (order?.customer?.email || order?.customerEmail || order?.email || '').trim();
+
+  if (!apiKey || !customerNotifyEnabled || !customerEmail || !customerEmail.includes('@')) {
+    return { success: false, skipped: true };
+  }
+
+  const cleanOrderId = String(order?.orderId || '').replace(/^#+/, '');
+
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [customerEmail],
+        reply_to: supportEmail,
+        replyTo: supportEmail,
+        subject: `✅ Your Order #${cleanOrderId} Has Been Delivered — Review DWStore.LK`,
+        html: generateOrderDeliveredEmailHtml(order),
+      }),
+    });
+
+    const data = await res.json();
+    if (res.ok) {
+      console.log(`[Resend Success] Delivered & review email sent to ${customerEmail} for order #${cleanOrderId} (ID: ${data.id})`);
+      return { success: true, id: data.id };
+    }
+    console.error(`[Resend Error] Delivered email failed for order #${cleanOrderId}:`, data);
+    return { success: false, error: data };
+  } catch (err: any) {
+    console.error(`[Resend Exception] Delivered email error:`, err);
+    return { success: false, error: err.message };
+  }
 }

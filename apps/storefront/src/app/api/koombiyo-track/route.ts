@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readDataJson, writeDataJson } from '@/lib/data-paths';
+import { sendOrderDeliveredEmail } from '@/lib/email';
 
 export const dynamic = 'force-dynamic';
 
@@ -115,10 +116,12 @@ export async function POST(req: NextRequest) {
             const ordRef = (ord.orderId || '').toUpperCase().replace('DWS-', '');
             const ordTrk = (ord.trackingNumber || ord.courierTrackingNumber || '').toUpperCase();
             if (ordRef === cleanRef || (ordTrk && (ordTrk === cleanRef || cleanRef.includes(ordTrk)))) {
-              if (ord.status !== 'delivered') {
+              if (ord.status !== 'delivered' && ord.status !== 'completed') {
                 ord.status = 'delivered';
                 ord.paymentStatus = 'Paid';
+                ord.deliveredAt = ord.deliveredAt || new Date().toISOString();
                 hasChange = true;
+                Promise.allSettled([sendOrderDeliveredEmail(ord)]).catch(() => {});
               }
             }
           }

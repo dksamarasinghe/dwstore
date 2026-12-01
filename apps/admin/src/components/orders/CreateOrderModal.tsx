@@ -61,6 +61,7 @@ const PAYMENT_METHODS = [
 const ORDER_STATUSES = [
   { value: 'pending', label: 'Pending' },
   { value: 'processing', label: 'Processing' },
+  { value: 'ready_to_ship', label: 'Ready to Ship' },
   { value: 'shipped', label: 'Shipped' },
   { value: 'delivered', label: 'Delivered' },
   { value: 'cancelled', label: 'Cancelled' },

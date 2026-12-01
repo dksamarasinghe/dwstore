@@ -832,6 +832,11 @@ body.collapsed .main {
   color: #1d4ed8
 }
 
+.s-ReadyToShip {
+  background: #ccfbf1;
+  color: #0f766e
+}
+
 .s-Shipped {
   background: #ede9fe;
   color: #6d28d9

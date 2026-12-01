@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readDataJson, writeDataJson } from '@/lib/data-paths';
-import { sendOrderEmails, sendPaymentReceivedEmail } from '@/lib/email';
+import {
+  sendOrderEmails,
+  sendPaymentReceivedEmail,
+  sendOrderShippedEmail,
+  sendOrderDeliveredEmail,
+} from '@/lib/email';
 import { sendOrderWhatsAppNotification } from '@/lib/whatsapp';
 
 export const dynamic = 'force-dynamic';
@@ -348,9 +353,10 @@ async function handleOrderUpdate(body: any) {
     }
 
     const previousPaymentStatus = String(orders[index].paymentStatus || 'Unpaid').trim().toLowerCase();
-    const previousStatus = orders[index].status;
+    const previousStatus = String(orders[index].status || '').trim().toLowerCase();
 
     if (status) orders[index].status = status;
+    const currentStatus = String(orders[index].status || '').trim().toLowerCase();
     const finalTracking = courierTrackingNumber !== undefined ? courierTrackingNumber : trackingNumber;
     if (finalTracking !== undefined) {
       orders[index].courierTrackingNumber = finalTracking;
@@ -370,6 +376,34 @@ async function handleOrderUpdate(body: any) {
         sendPaymentReceivedEmail(orders[index]),
       ]).catch((err) => {
         console.error('[Payment Received Notification Error]', err);
+      });
+    }
+
+    // Send Customer Shipped Email when order status transitions to Shipped
+    if (
+      (currentStatus === 'shipped' || currentStatus === 'dispatched') &&
+      previousStatus !== 'shipped' &&
+      previousStatus !== 'dispatched'
+    ) {
+      orders[index].shippedAt = orders[index].shippedAt || new Date().toISOString();
+      Promise.allSettled([
+        sendOrderShippedEmail(orders[index]),
+      ]).catch((err) => {
+        console.error('[Order Shipped Email Error]', err);
+      });
+    }
+
+    // Send Customer Delivered & Google Review Email when order status transitions to Delivered
+    if (
+      (currentStatus === 'delivered' || currentStatus === 'completed') &&
+      previousStatus !== 'delivered' &&
+      previousStatus !== 'completed'
+    ) {
+      orders[index].deliveredAt = orders[index].deliveredAt || new Date().toISOString();
+      Promise.allSettled([
+        sendOrderDeliveredEmail(orders[index]),
+      ]).catch((err) => {
+        console.error('[Order Delivered Email Error]', err);
       });
     }
 

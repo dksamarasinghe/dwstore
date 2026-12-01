@@ -146,11 +146,29 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
 
   // Real Counts calculated from actual orders
   const totalCount = orders.length;
-  const pendingCount = orders.filter((o) => o?.status === 'pending' || o?.status === 'processing').length;
-  const shippedCount = orders.filter((o) => o?.status === 'shipped').length;
-  const deliveredCount = orders.filter((o) => o?.status === 'delivered' || o?.status === 'completed').length;
-  const returnedCount = orders.filter((o) => o?.status === 'returned' || Boolean(o?.returnRecord)).length;
-  const cancelledCount = orders.filter((o) => o?.status === 'cancelled' || o?.status === 'failed').length;
+  const pendingOnlyCount = orders.filter((o) => {
+    const s = (o?.status || '').toLowerCase();
+    return s === 'pending' || s === 'on-hold';
+  }).length;
+  const processingCount = orders.filter((o) => (o?.status || '').toLowerCase() === 'processing').length;
+  const readyToShipCount = orders.filter((o) => {
+    const s = (o?.status || '').toLowerCase();
+    return s === 'ready_to_ship' || s === 'ready to ship';
+  }).length;
+  const pendingCount = pendingOnlyCount + processingCount + readyToShipCount;
+  const shippedCount = orders.filter((o) => {
+    const s = (o?.status || '').toLowerCase();
+    return s === 'shipped' || s === 'dispatched';
+  }).length;
+  const deliveredCount = orders.filter((o) => {
+    const s = (o?.status || '').toLowerCase();
+    return s === 'delivered' || s === 'completed';
+  }).length;
+  const returnedCount = orders.filter((o) => (o?.status || '').toLowerCase() === 'returned' || Boolean(o?.returnRecord)).length;
+  const cancelledCount = orders.filter((o) => {
+    const s = (o?.status || '').toLowerCase();
+    return s === 'cancelled' || s === 'failed' || s === 'refunded';
+  }).length;
 
   // Filtered & strictly sorted orders (latest to oldest by default)
   const filteredOrders = useMemo(() => {
@@ -158,7 +176,11 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
       const oStatus = (order?.status || '').toLowerCase();
       let matchesTab = true;
       if (activeTab === 'pending') {
-        matchesTab = oStatus === 'pending' || oStatus === 'processing' || oStatus === 'on-hold';
+        matchesTab = oStatus === 'pending' || oStatus === 'on-hold';
+      } else if (activeTab === 'processing') {
+        matchesTab = oStatus === 'processing';
+      } else if (activeTab === 'ready_to_ship') {
+        matchesTab = oStatus === 'ready_to_ship' || oStatus === 'ready to ship';
       } else if (activeTab === 'shipped') {
         matchesTab = oStatus === 'shipped' || oStatus === 'dispatched';
       } else if (activeTab === 'delivered') {
@@ -438,7 +460,27 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
             }}
             type="button"
           >
-            Pending / Processing <em>{pendingCount}</em>
+            Pending <em>{pendingOnlyCount}</em>
+          </button>
+          <button
+            className={activeTab === 'processing' ? 'on' : ''}
+            onClick={() => {
+              setActiveTab('processing');
+              setCurrentPage(1);
+            }}
+            type="button"
+          >
+            Processing <em>{processingCount}</em>
+          </button>
+          <button
+            className={activeTab === 'ready_to_ship' ? 'on' : ''}
+            onClick={() => {
+              setActiveTab('ready_to_ship');
+              setCurrentPage(1);
+            }}
+            type="button"
+          >
+            Ready to Ship <em>{readyToShipCount}</em>
           </button>
           <button
             className={activeTab === 'shipped' ? 'on' : ''}
@@ -541,6 +583,16 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
               className="btn-soft"
               type="button"
               onClick={() => {
+                selectedIds.forEach((id) => onUpdateStatus(id, 'ready_to_ship'));
+                setSelectedIds([]);
+              }}
+            >
+              <PackageOpen size={15} /> Mark Ready to Ship
+            </button>
+            <button
+              className="btn-soft"
+              type="button"
+              onClick={() => {
                 selectedIds.forEach((id) => onUpdateStatus(id, 'shipped'));
                 setSelectedIds([]);
               }}
@@ -608,14 +660,19 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                 </tr>
               ) : (
                 paginatedOrders.map((order) => {
-                  const status = (order?.status || 'pending').toLowerCase();
+                  const rawStatus = (order?.status || 'pending').toLowerCase();
+                  const status = rawStatus === 'ready to ship' ? 'ready_to_ship' : rawStatus;
                   const statusClass =
                     status === 'delivered' || status === 'completed'
                       ? 's-Delivered'
-                      : status === 'shipped'
+                      : status === 'shipped' || status === 'dispatched'
                       ? 's-Shipped'
-                      : status === 'processing' || status === 'pending'
+                      : status === 'ready_to_ship'
+                      ? 's-ReadyToShip'
+                      : status === 'processing'
                       ? 's-Processing'
+                      : status === 'pending' || status === 'on-hold'
+                      ? 's-Pending'
                       : status === 'returned'
                       ? 's-Returned'
                       : 's-Cancelled';
@@ -727,6 +784,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
                         >
                           <option value="pending">Pending</option>
                           <option value="processing">Processing</option>
+                          <option value="ready_to_ship">Ready to Ship</option>
                           <option value="shipped">Shipped</option>
                           <option value="delivered">Delivered</option>
                           <option value="returned">Returned</option>

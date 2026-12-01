@@ -1160,7 +1160,7 @@ export default function App() {
       }
     }
 
-    showNotification(`Order #${cleanId} status set to ${newStatus.toUpperCase()}`);
+    showNotification(`Order #${cleanId} status set to ${newStatus.replace(/_/g, ' ').toUpperCase()}`);
 
     const endpoints = [
       `${getStorefrontUrl()}/api/orders`,

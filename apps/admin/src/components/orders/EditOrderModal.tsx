@@ -190,6 +190,7 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({
                   >
                     <option value="pending">Pending</option>
                     <option value="processing">Processing</option>
+                    <option value="ready_to_ship">Ready to Ship</option>
                     <option value="shipped">Shipped</option>
                     <option value="delivered">Delivered</option>
                     <option value="returned">Returned</option>
