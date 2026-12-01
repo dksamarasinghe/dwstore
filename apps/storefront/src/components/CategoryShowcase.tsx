@@ -210,8 +210,22 @@ function ShowcaseRow({
   );
 }
 
-export default function CategoryShowcase() {
-  const [allProducts, setAllProducts] = useState<any[]>(() => productsData as any[]);
+interface CategoryShowcaseProps {
+  initialProducts?: any[];
+}
+
+export default function CategoryShowcase({ initialProducts }: CategoryShowcaseProps = {}) {
+  const [allProducts, setAllProducts] = useState<any[]>(() =>
+    Array.isArray(initialProducts) && initialProducts.length > 0
+      ? initialProducts
+      : (productsData as any[])
+  );
+
+  useEffect(() => {
+    if (Array.isArray(initialProducts) && initialProducts.length > 0) {
+      setAllProducts(initialProducts);
+    }
+  }, [initialProducts]);
 
   useEffect(() => {
     let isMounted = true;

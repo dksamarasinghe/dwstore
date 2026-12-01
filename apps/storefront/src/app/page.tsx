@@ -30,9 +30,70 @@ function getBrandsData(): any[] {
   return readDataJson<any[]>('brands.json', []);
 }
 
+function getLiveProductSummaries(): any[] {
+  const products = readDataJson<any[]>('products.json', []);
+  if (!Array.isArray(products)) return [];
+  return products.map((p: any) => ({
+    id: p.id,
+    slug: p.slug ? String(p.slug).replace(/-\d+$/, '') : p.slug,
+    name: p.name,
+    sku: p.sku,
+    brand: p.brand,
+    category: p.category,
+    categorySlugs: p.categorySlugs,
+    type: p.type,
+    productType: p.productType,
+    status: p.status,
+    catalogStatus: p.catalogStatus,
+    stockStatus: p.stockStatus,
+    inStock: p.inStock,
+    stockQty: p.stockQty,
+    regularPriceMinor: p.regularPriceMinor,
+    salePriceMinor: p.salePriceMinor,
+    minPriceMinor: p.minPriceMinor,
+    displayImage: p.displayImage,
+    image: p.image,
+    imageUrls: Array.isArray(p.imageUrls) && p.imageUrls.length > 0 ? [p.imageUrls[0]] : [],
+    variations: Array.isArray(p.variations)
+      ? p.variations.map((v: any) => ({
+          id: v.id,
+          inStock: v.inStock,
+          status: v.status,
+          stockStatus: v.stockStatus,
+          stockQty: v.stockQty,
+          regularPriceMinor: v.regularPriceMinor,
+          salePriceMinor: v.salePriceMinor,
+          minPriceMinor: v.minPriceMinor,
+        }))
+      : [],
+    createdAt: p.createdAt,
+    createdAtTimestamp: p.createdAtTimestamp,
+    updatedAt: p.updatedAt,
+    updatedAtTimestamp: p.updatedAtTimestamp,
+  }));
+}
+
+function getLiveSalesCountMap(): Record<string, number> {
+  const orders = readDataJson<any[]>('orders.json', []);
+  const map: Record<string, number> = {};
+  if (Array.isArray(orders)) {
+    orders.forEach((order: any) => {
+      (order.items || []).forEach((item: any) => {
+        const id = String(item.productId || item.id || '');
+        if (id) {
+          map[id] = (map[id] || 0) + (Number(item.quantity) || 1);
+        }
+      });
+    });
+  }
+  return map;
+}
+
 export default function HomePage() {
   const config = getHomepageConfig();
   const brandsData = getBrandsData();
+  const liveProducts = getLiveProductSummaries();
+  const salesCountMap = getLiveSalesCountMap();
   const isBrandsEnabled = config?.brandsBar?.enabled !== false;
   const isPromoEnabled = Boolean(
     config?.promoBanners?.enabled === true && 
@@ -65,22 +126,24 @@ export default function HomePage() {
       {isCategoriesEnabled && <CategoryCircles initialConfig={config?.shopByCategories} />}
 
       {/* 6. Today's Super Deals Slider (Between Categories & Best Selling) */}
-      {isSuperDealsEnabled && <TodaySuperDeals initialConfig={config?.superDeals} />}
+      {isSuperDealsEnabled && (
+        <TodaySuperDeals initialConfig={config?.superDeals} initialProducts={liveProducts} />
+      )}
 
       {/* 7. Best Selling Products */}
-      <BestSelling />
+      <BestSelling initialProducts={liveProducts} initialSalesCountMap={salesCountMap} />
 
       {/* 8. Bento Promotional Grid */}
       {isBentoEnabled && <BentoPromo initialConfig={config?.bentoGrid} />}
 
       {/* 9. Featured Products */}
-      <FeaturedProducts />
+      <FeaturedProducts initialProducts={liveProducts} />
 
-      {/* 10. Category Showcase Rows (Smartwatches & Power Banks) */}
-      <CategoryShowcase />
+      {/* 10. Category Showcase Rows (Smartwatches, Power Banks, Security Cameras) */}
+      <CategoryShowcase initialProducts={liveProducts} />
 
       {/* 11. DWstore Certified Spotlight */}
-      <FindFavoriteProducts initialConfig={config?.certifiedSpotlight} />
+      <FindFavoriteProducts initialConfig={config?.certifiedSpotlight} initialProducts={liveProducts} />
 
       {/* 12. Google Reviews Carousel (4.9 Rating / 111 Reviews) */}
       <GoogleReviewsSlider />

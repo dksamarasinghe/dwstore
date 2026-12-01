@@ -9,6 +9,7 @@ import PaymentInstallmentBoxes from '@/components/PaymentInstallmentBoxes';
 import productsData from '@/data/products.json';
 import categoriesData from '@/data/categories.json';
 import { formatPriceLKR, isProductInStock } from '@/lib/catalog';
+import { useLiveProducts } from '@/lib/useLiveProducts';
 import { trackViewContent } from '@/lib/meta-pixel';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
@@ -448,6 +449,8 @@ export function ProductClientView({ slug, initialProduct }: { slug: string; init
     return Math.max(0, comboCombinedRegularMinor - comboDealPriceMinor);
   }, [comboCombinedRegularMinor, comboDealPriceMinor]);
 
+  const liveCatalogProducts = useLiveProducts();
+
   // Overall stock check for product (at least one variation or simple product in stock)
   // Section 12.3: If any component in a combo is out of stock, the combo is Out of Stock!
   const hasAnyStock = useMemo(() => {
@@ -456,14 +459,14 @@ export function ProductClientView({ slug, initialProduct }: { slug: string; init
         return isProductInStock(product);
       }
       const allComponentsInStock = comboIncludedProducts.every((comp: any) => {
-        const fullProd = (productsData as any[]).find((p) => String(p.id) === String(comp.id));
+        const fullProd = liveCatalogProducts.find((p) => String(p.id) === String(comp.id));
         if (!fullProd) return true;
         return isProductInStock(fullProd);
       });
       return allComponentsInStock && isProductInStock(product);
     }
     return isProductInStock(product);
-  }, [product, isGroupedProduct, comboIncludedProducts]);
+  }, [product, isGroupedProduct, comboIncludedProducts, liveCatalogProducts]);
 
   // Stock status of currently selected or general product (strictly follows admin stock status)
   const isOutOfStock = useMemo(() => {
@@ -511,13 +514,18 @@ export function ProductClientView({ slug, initialProduct }: { slug: string; init
     return list;
   }, [product]);
 
-  // Related products
+  // Related products (live & in-stock only)
   const relatedProducts = useMemo(() => {
     if (!product) return [];
-    return (productsData as any[])
-      .filter((p) => p.id !== product.id && p.categorySlugs?.some((c: string) => product.categorySlugs?.includes(c)))
+    return liveCatalogProducts
+      .filter(
+        (p) =>
+          String(p.id) !== String(product.id) &&
+          isProductInStock(p) &&
+          p.categorySlugs?.some((c: string) => product.categorySlugs?.includes(c))
+      )
       .slice(0, 4);
-  }, [product]);
+  }, [product, liveCatalogProducts]);
 
   const handleAddToCart = () => {
     setValidationError(null);

@@ -14,17 +14,23 @@ import {
 } from 'lucide-react';
 import productsData from '@/data/products.json';
 import initialHomepageData from '@/data/homepage.json';
-import { formatPriceLKR } from '@/lib/catalog';
+import { formatPriceLKR, isProductInStock } from '@/lib/catalog';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { resolveImageUrl } from '@/lib/image';
 
 interface TodaySuperDealsProps {
   initialConfig?: any;
+  initialProducts?: any[];
 }
 
-export default function TodaySuperDeals({ initialConfig }: TodaySuperDealsProps) {
+export default function TodaySuperDeals({ initialConfig, initialProducts }: TodaySuperDealsProps) {
   const [dealsConfig, setDealsConfig] = useState<any>(initialConfig ?? initialHomepageData.superDeals);
+  const [liveProducts, setLiveProducts] = useState<any[]>(() =>
+    Array.isArray(initialProducts) && initialProducts.length > 0
+      ? initialProducts
+      : (productsData as any[])
+  );
   const [timeLeft, setTimeLeft] = useState({ hours: 14, minutes: 28, seconds: 45 });
   const [isPaused, setIsPaused] = useState(false);
   const sliderRef = useRef<HTMLDivElement>(null);
@@ -56,25 +62,44 @@ export default function TodaySuperDeals({ initialConfig }: TodaySuperDealsProps)
   }, [initialConfig]);
 
   useEffect(() => {
+    if (Array.isArray(initialProducts) && initialProducts.length > 0) {
+      setLiveProducts(initialProducts);
+    }
+  }, [initialProducts]);
+
+  useEffect(() => {
     // Purge any stale legacy localStorage on storefront port 3000
     try {
       localStorage.removeItem('dwstore_homepage_config');
     } catch {}
 
+    let isMounted = true;
     const syncWithServer = () => {
       fetch('/api/homepage?t=' + Date.now(), { cache: 'no-store' })
         .then((res) => res.json())
         .then((data) => {
-          if (data && data.success && data.config?.superDeals) {
+          if (isMounted && data && data.success && data.config?.superDeals) {
             setDealsConfig(data.config.superDeals);
+          }
+        })
+        .catch(() => {});
+
+      fetch('/api/products?t=' + Date.now(), { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (isMounted && Array.isArray(data) && data.length > 0) {
+            setLiveProducts(data);
           }
         })
         .catch(() => {});
     };
 
     syncWithServer();
-    const timer = setInterval(syncWithServer, 3000);
-    return () => clearInterval(timer);
+    const timer = setInterval(syncWithServer, 15000);
+    return () => {
+      isMounted = false;
+      clearInterval(timer);
+    };
   }, []);
 
   // Ticking countdown timer
@@ -99,18 +124,39 @@ export default function TodaySuperDeals({ initialConfig }: TodaySuperDealsProps)
     return null;
   }
 
-  // Resolve products from config's productIds
-  const selectedProductIds = dealsConfig?.productIds || [];
-  const prodMap = new Map((productsData as any[]).map((p) => [String(p.id), p]));
+  // Resolve products from config's productIds using LIVE catalog (so newly added products always appear!)
+  const selectedProductIds: string[] = Array.isArray(dealsConfig?.productIds) && dealsConfig.productIds.length > 0
+    ? dealsConfig.productIds.map((id: any) => String(id))
+    : Array.isArray(dealsConfig?.items)
+    ? dealsConfig.items.map((item: any) => String(typeof item === 'object' ? item?.id || item?.productId || '' : item)).filter(Boolean)
+    : [];
+
+  const prodById = new Map<string, any>();
+  const prodBySku = new Map<string, any>();
+  const prodBySlug = new Map<string, any>();
+  for (const p of liveProducts) {
+    if (!p) continue;
+    if (p.id !== undefined && p.id !== null) prodById.set(String(p.id), p);
+    if (p.sku) prodBySku.set(String(p.sku).trim().toLowerCase(), p);
+    if (p.slug) prodBySlug.set(String(p.slug).trim().toLowerCase(), p);
+  }
 
   let dealProducts = selectedProductIds
-    .map((id: string) => prodMap.get(String(id)))
+    .map((rawId: string) => {
+      const key = String(rawId).trim();
+      return (
+        prodById.get(key) ||
+        prodBySku.get(key.toLowerCase()) ||
+        prodBySlug.get(key.toLowerCase()) ||
+        null
+      );
+    })
     .filter(Boolean);
 
-  // Fallback: If no products selected, take top discounted products from catalog
+  // Fallback: If no products selected, take top in-stock discounted products from live catalog
   if (dealProducts.length === 0) {
-    dealProducts = (productsData as any[])
-      .filter((p) => p.displayImage && (p.salePriceMinor || p.minPriceMinor || p.regularPriceMinor))
+    dealProducts = liveProducts
+      .filter((p) => isProductInStock(p) && p.displayImage && (p.salePriceMinor || p.minPriceMinor || p.regularPriceMinor))
       .slice(0, 8);
   }
 
@@ -197,7 +243,7 @@ export default function TodaySuperDeals({ initialConfig }: TodaySuperDealsProps)
           {dealProducts.map((product: any) => {
             const { selling, regular, hasDiscount, discountPercent } = getProductPricing(product);
             const inWishlist = isInWishlist(String(product.id));
-            const isOutOfStock = product.inStock === false || (typeof product.stockQty === 'number' && product.stockQty <= 0);
+            const isOutOfStock = !isProductInStock(product);
 
             return (
               <div

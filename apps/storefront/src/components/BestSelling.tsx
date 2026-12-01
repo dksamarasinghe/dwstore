@@ -17,14 +17,49 @@ const TABS = [
   { label: 'Chargers & Adapters', category: 'wall-chargers' },
 ];
 
-export default function BestSelling() {
+interface BestSellingProps {
+  initialProducts?: any[];
+  initialSalesCountMap?: Record<string, number>;
+}
+
+export default function BestSelling({ initialProducts, initialSalesCountMap }: BestSellingProps = {}) {
   const [activeTab, setActiveTab] = useState('all');
   const [isPaused, setIsPaused] = useState(false);
+  const [liveProducts, setLiveProducts] = useState<any[]>(() =>
+    Array.isArray(initialProducts) && initialProducts.length > 0
+      ? initialProducts
+      : (productsData as any[])
+  );
   const sliderRef = useRef<HTMLDivElement>(null);
   const { isInWishlist, toggleWishlist } = useWishlist();
 
-  // 1. Calculate total order sales count per product from orders.json
+  useEffect(() => {
+    if (Array.isArray(initialProducts) && initialProducts.length > 0) {
+      setLiveProducts(initialProducts);
+    }
+  }, [initialProducts]);
+
+  // Always sync with live /api/products so stock & price updates reflect immediately
+  useEffect(() => {
+    let isMounted = true;
+    fetch('/api/products?t=' + Date.now(), { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (isMounted && Array.isArray(data) && data.length > 0) {
+          setLiveProducts(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // 1. Calculate total order sales count per product (prefer live server map, fallback to orders.json)
   const salesCountMap = useMemo(() => {
+    if (initialSalesCountMap && Object.keys(initialSalesCountMap).length > 0) {
+      return initialSalesCountMap;
+    }
     const map: Record<string, number> = {};
     if (Array.isArray(ordersData)) {
       ordersData.forEach((order: any) => {
@@ -37,19 +72,19 @@ export default function BestSelling() {
       });
     }
     return map;
-  }, []);
+  }, [initialSalesCountMap]);
 
-  // 2. Filter products: Exclude out of stock, sort by order frequency (highest first)
+  // 2. Filter products: Strictly exclude out-of-stock products, sort by order frequency (highest first)
   const sortedInStockProducts = useMemo(() => {
-    return (productsData as any[])
-      .filter((p) => p.displayImage && p.regularPriceMinor > 0 && isProductInStock(p))
+    return liveProducts
+      .filter((p) => p.displayImage && (p.regularPriceMinor > 0 || p.salePriceMinor > 0 || p.minPriceMinor > 0) && isProductInStock(p))
       .sort((a, b) => {
         const countA = salesCountMap[String(a.id)] || 0;
         const countB = salesCountMap[String(b.id)] || 0;
         if (countA !== countB) return countB - countA;
-        return (b.id || 0) - (a.id || 0);
+        return Number(b.id || 0) - Number(a.id || 0);
       });
-  }, [salesCountMap]);
+  }, [liveProducts, salesCountMap]);
 
   // 3. Tab filtration (shows top 12 best-sellers per category)
   const filteredProducts = useMemo(() => {

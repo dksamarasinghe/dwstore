@@ -147,24 +147,41 @@ export function formatPriceLKR(minorCents: number): string {
 
 /**
  * Checks whether a product has active stock.
- * Catalog Status 'Active' / 'Low stock' takes precedence so products can be sold even if opening stock is 0.
- * If status is explicitly 'Out of stock' or 'Draft', returns false.
+ * Handles case variations ("Out of stock", "Out of Stock", "out_of_stock", "Draft")
+ * and verifies that variable products have at least one in-stock variation.
  */
 export function isProductInStock(product: any): boolean {
   if (!product) return false;
-  if (product.status === 'Out of stock' || product.status === 'Draft') return false;
-  if (product.catalogStatus === 'Out of stock') return false;
-  if (product.inStock === false) return false;
-  if (product.status === 'Active' || product.status === 'Low stock') return true;
 
-  if (product.variations && product.variations.length > 0) {
-    return product.variations.some(
-      (v: any) =>
-        v.inStock === true ||
-        v.stockStatus === 'In Stock' ||
-        (v.status && v.status !== 'Out of stock') ||
-        (v.inStock !== false && v.stockStatus !== 'Out of Stock')
+  const isOutStr = (val: any) => {
+    const s = String(val || '').trim().toLowerCase();
+    return (
+      s === 'out of stock' ||
+      s === 'out_of_stock' ||
+      s === 'outofstock' ||
+      s === 'draft' ||
+      s === 'unavailable'
     );
+  };
+
+  if (isOutStr(product.status) || isOutStr(product.catalogStatus) || isOutStr(product.stockStatus)) {
+    return false;
   }
+  if (product.inStock === false) return false;
+
+  if (Array.isArray(product.variations) && product.variations.length > 0) {
+    return product.variations.some((v: any) => {
+      if (!v) return false;
+      if (isOutStr(v.status) || isOutStr(v.stockStatus)) return false;
+      if (v.inStock === false) return false;
+      return true;
+    });
+  }
+
+  const normStatus = String(product.status || '').trim().toLowerCase();
+  if (normStatus === 'active' || normStatus === 'low stock' || normStatus === 'in stock' || normStatus === 'instock') {
+    return true;
+  }
+
   return product.inStock !== false;
 }

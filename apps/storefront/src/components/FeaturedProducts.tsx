@@ -8,17 +8,49 @@ import { formatPriceLKR, isProductInStock } from '@/lib/catalog';
 import { useWishlist } from '@/context/WishlistContext';
 import { resolveImageUrl } from '@/lib/image';
 
-export default function FeaturedProducts() {
+interface FeaturedProductsProps {
+  initialProducts?: any[];
+}
+
+export default function FeaturedProducts({ initialProducts }: FeaturedProductsProps = {}) {
   const { isInWishlist, toggleWishlist } = useWishlist();
   const [isPaused, setIsPaused] = useState(false);
+  const [liveProducts, setLiveProducts] = useState<any[]>(() =>
+    Array.isArray(initialProducts) && initialProducts.length > 0
+      ? initialProducts
+      : (productsData as any[])
+  );
   const sliderRef = useRef<HTMLDivElement>(null);
 
-  // 1. Filter products: Exclude out-of-stock products, take top rated/curated items
-  const featured = useMemo(() => {
-    return (productsData as any[])
-      .filter((p) => p.displayImage && p.regularPriceMinor > 0 && isProductInStock(p))
-      .slice(10, 25);
+  useEffect(() => {
+    if (Array.isArray(initialProducts) && initialProducts.length > 0) {
+      setLiveProducts(initialProducts);
+    }
+  }, [initialProducts]);
+
+  // Always sync with live /api/products so out-of-stock items are hidden immediately
+  useEffect(() => {
+    let isMounted = true;
+    fetch('/api/products?t=' + Date.now(), { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (isMounted && Array.isArray(data) && data.length > 0) {
+          setLiveProducts(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
   }, []);
+
+  // 1. Filter products: Strictly exclude out-of-stock products, take top rated/curated items
+  const featured = useMemo(() => {
+    const inStockList = liveProducts.filter(
+      (p) => p.displayImage && (p.regularPriceMinor > 0 || p.salePriceMinor > 0 || p.minPriceMinor > 0) && isProductInStock(p)
+    );
+    return inStockList.length > 10 ? inStockList.slice(10, 25) : inStockList.slice(0, 15);
+  }, [liveProducts]);
 
   // 2. Auto-scroll every 5000ms
   useEffect(() => {

@@ -11,21 +11,32 @@ import { resolveImageUrl } from '@/lib/image';
 
 interface FindFavoriteProductsProps {
   initialConfig?: any;
+  initialProducts?: any[];
 }
 
-export default function FindFavoriteProducts({ initialConfig }: FindFavoriteProductsProps) {
+export default function FindFavoriteProducts({ initialConfig, initialProducts }: FindFavoriteProductsProps) {
   const [config, setConfig] = useState<any>(initialConfig ?? (initialHomepageData as any).certifiedSpotlight);
-  const [allProducts, setAllProducts] = useState<any[]>(() => productsData as any[]);
+  const [allProducts, setAllProducts] = useState<any[]>(() =>
+    Array.isArray(initialProducts) && initialProducts.length > 0
+      ? initialProducts
+      : (productsData as any[])
+  );
   const [isPaused, setIsPaused] = useState(false);
   const sliderRef = useRef<HTMLDivElement>(null);
   const { isInWishlist, toggleWishlist } = useWishlist();
 
-  // Sync config from prop or API
+  // Sync config & products from props
   useEffect(() => {
     if (initialConfig !== undefined) {
       setConfig(initialConfig);
     }
   }, [initialConfig]);
+
+  useEffect(() => {
+    if (Array.isArray(initialProducts) && initialProducts.length > 0) {
+      setAllProducts(initialProducts);
+    }
+  }, [initialProducts]);
 
   useEffect(() => {
     fetch('/api/homepage?t=' + Date.now(), { cache: 'no-store' })
@@ -71,25 +82,28 @@ export default function FindFavoriteProducts({ initialConfig }: FindFavoriteProd
     }
   };
 
-  // Resolve products from admin configuration
+  // Resolve products from admin configuration — strictly exclude out-of-stock products
   const featuredList = useMemo(() => {
-    const prodMap = new Map(allProducts.map((p) => [String(p.id), p]));
+    const inStockProducts = allProducts.filter((p) => isProductInStock(p));
+    const prodMap = new Map(inStockProducts.map((p) => [String(p.id), p]));
     const configuredIds = config?.productIds || [];
 
     if (Array.isArray(configuredIds) && configuredIds.length > 0) {
-      const resolved = configuredIds.map((id: string) => prodMap.get(String(id))).filter(Boolean);
+      const resolved = configuredIds
+        .map((id: string) => prodMap.get(String(id)))
+        .filter((p: any) => p && isProductInStock(p));
       if (resolved.length > 0) return resolved;
     }
 
-    // Default fallback: Top trending genuine items
-    const smartWatchProducts = allProducts.filter((p) => p.categorySlugs?.includes('smartwatches'));
-    const audioProducts = allProducts.filter((p) => p.categorySlugs?.includes('bluetooth-handsfree') || p.categorySlugs?.includes('bluetooth-handfree') || p.categorySlugs?.includes('headphone-and-headset'));
-    const chargerProducts = allProducts.filter((p) => p.categorySlugs?.includes('power-banks') || p.categorySlugs?.includes('cable-and-adaptors'));
+    // Default fallback: Top trending genuine in-stock items
+    const smartWatchProducts = inStockProducts.filter((p) => p.categorySlugs?.includes('smartwatches'));
+    const audioProducts = inStockProducts.filter((p) => p.categorySlugs?.includes('bluetooth-handsfree') || p.categorySlugs?.includes('bluetooth-handfree') || p.categorySlugs?.includes('headphone-and-headset'));
+    const chargerProducts = inStockProducts.filter((p) => p.categorySlugs?.includes('power-banks') || p.categorySlugs?.includes('cable-and-adaptors'));
 
     return [
-      smartWatchProducts[0] || allProducts[0],
-      audioProducts[0] || allProducts[1],
-      chargerProducts[0] || allProducts[2],
+      smartWatchProducts[0] || inStockProducts[0],
+      audioProducts[0] || inStockProducts[1],
+      chargerProducts[0] || inStockProducts[2],
     ].filter(Boolean);
   }, [allProducts, config]);
 

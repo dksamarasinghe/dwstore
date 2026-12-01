@@ -37,6 +37,14 @@ export default function StoreVideoBanner() {
 
     attemptPlay();
 
+    const handleCanPlay = () => {
+      if (video.paused) {
+        attemptPlay();
+      }
+    };
+    video.addEventListener('loadedmetadata', handleCanPlay);
+    video.addEventListener('canplay', handleCanPlay);
+
     // 1. IntersectionObserver: Play when scrolled into viewport (crucial for footer-adjacent videos)
     const observer = new IntersectionObserver(
       (entries) => {
@@ -46,7 +54,7 @@ export default function StoreVideoBanner() {
           }
         });
       },
-      { threshold: 0.15 }
+      { threshold: 0.1 }
     );
 
     if (containerRef.current) {
@@ -66,6 +74,8 @@ export default function StoreVideoBanner() {
 
     return () => {
       observer.disconnect();
+      video.removeEventListener('loadedmetadata', handleCanPlay);
+      video.removeEventListener('canplay', handleCanPlay);
       window.removeEventListener('scroll', handleUserGesture);
       window.removeEventListener('touchstart', handleUserGesture);
       window.removeEventListener('click', handleUserGesture);
@@ -110,13 +120,14 @@ export default function StoreVideoBanner() {
             muted
             playsInline
             preload="auto"
+            poster="/shop-video-poster.jpg"
             controls={false}
             onPlay={() => setIsPlaying(true)}
             onPause={() => setIsPlaying(false)}
-            className="w-full h-auto max-h-[520px] object-cover block"
+            className="w-full aspect-video min-h-[260px] sm:min-h-[380px] md:min-h-[480px] max-h-[540px] object-cover block bg-slate-900"
           >
-            <source src="/Shop-Video-Edited.mp4" type="video/mp4" />
-            <source src="/videos/Shop-Video-Edited.mp4" type="video/mp4" />
+            <source src="/Shop-Video-Edited.mp4?v=2" type="video/mp4" />
+            <source src="/videos/Shop-Video-Edited.mp4?v=2" type="video/mp4" />
             Your browser does not support the video tag.
           </video>
 
