@@ -318,7 +318,7 @@ function ShopContent() {
     e.preventDefault();
     e.stopPropagation();
 
-    if (product.inStock === false || (product.stockQty !== undefined && product.stockQty !== null && Number(product.stockQty) <= 0)) {
+    if (!isProductInStock(product)) {
       setCartNotice(`"${product.name}" is currently Out of Stock.`);
       setTimeout(() => setCartNotice(null), 3000);
       return;
@@ -330,11 +330,15 @@ function ShopContent() {
       return;
     }
 
+    const eff = getEffectiveProductPricing(product);
+
     addToCart({
       productId: product.id,
       name: product.name,
       slug: product.slug,
-      priceMinor: product.salePriceMinor || product.minPriceMinor || product.regularPriceMinor || 0,
+      priceMinor: eff.sellingPriceMinor,
+      regularPriceMinor: eff.regularPriceMinor,
+      allowedPaymentMethods: product.allowedPaymentMethods,
       image: product.displayImage || product.imageUrls?.[0] || '/dwstore_logo.png',
       quantity: 1,
     });

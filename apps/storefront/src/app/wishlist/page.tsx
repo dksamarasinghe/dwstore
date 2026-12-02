@@ -5,7 +5,8 @@ import Link from 'next/link';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import productsData from '@/data/products.json';
-import { formatPriceLKR } from '@/lib/catalog';
+import { formatPriceLKR, isProductInStock, getEffectiveProductPricing } from '@/lib/catalog';
+import { useLiveProducts } from '@/lib/useLiveProducts';
 import { Heart, ShoppingCart, Trash2, ArrowRight, Check, PackageOpen, Sparkles } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
@@ -13,22 +14,30 @@ import { useWishlist } from '@/context/WishlistContext';
 export default function WishlistPage() {
   const { addToCart } = useCart();
   const { wishlist, removeFromWishlist, clearWishlist } = useWishlist();
+  const liveProducts = useLiveProducts();
   const [toastNotice, setToastNotice] = useState<string | null>(null);
 
-  // Match saved wishlist IDs with actual product data
+  // Match saved wishlist IDs with LIVE product data
   const wishlistProducts = useMemo(() => {
     return wishlist
-      .map((id) => (productsData as any[]).find((p) => p.id === id || p.slug === id))
+      .map((id) => liveProducts.find((p) => String(p.id) === String(id) || p.slug === id))
       .filter(Boolean);
-  }, [wishlist]);
+  }, [wishlist, liveProducts]);
 
   const handleAddToCart = (item: any) => {
-    const price = item.salePriceMinor || item.minPriceMinor || item.regularPriceMinor || 0;
+    if (!isProductInStock(item)) {
+      setToastNotice(`"${item.name}" is currently Out of Stock.`);
+      setTimeout(() => setToastNotice(null), 3000);
+      return;
+    }
+    const eff = getEffectiveProductPricing(item);
     addToCart({
       productId: item.id,
       name: item.name,
       slug: item.slug,
-      priceMinor: price,
+      priceMinor: eff.sellingPriceMinor,
+      regularPriceMinor: eff.regularPriceMinor,
+      allowedPaymentMethods: item.allowedPaymentMethods,
       image: item.displayImage || item.imageUrls?.[0] || '/dwstore_logo.png',
       quantity: 1,
     });
@@ -37,18 +46,25 @@ export default function WishlistPage() {
   };
 
   const handleMoveAllToCart = () => {
-    wishlistProducts.forEach((item: any) => {
-      const price = item.salePriceMinor || item.minPriceMinor || item.regularPriceMinor || 0;
+    const inStockItems = wishlistProducts.filter((item: any) => isProductInStock(item));
+    inStockItems.forEach((item: any) => {
+      const eff = getEffectiveProductPricing(item);
       addToCart({
         productId: item.id,
         name: item.name,
         slug: item.slug,
-        priceMinor: price,
+        priceMinor: eff.sellingPriceMinor,
+        regularPriceMinor: eff.regularPriceMinor,
+        allowedPaymentMethods: item.allowedPaymentMethods,
         image: item.displayImage || item.imageUrls?.[0] || '/dwstore_logo.png',
         quantity: 1,
       }, false);
     });
-    setToastNotice(`Moved all ${wishlistProducts.length} items to cart!`);
+    setToastNotice(
+      inStockItems.length > 0
+        ? `Moved ${inStockItems.length} in-stock item(s) to cart!`
+        : 'All wishlist items are currently Out of Stock.'
+    );
     setTimeout(() => setToastNotice(null), 3500);
   };
 

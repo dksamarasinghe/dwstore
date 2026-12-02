@@ -241,23 +241,31 @@ export function CategoryClientView({ slug }: { slug: string }) {
 
                     <button
                       type="button"
+                      disabled={!isProductInStock(product)}
                       onClick={() => {
+                        if (!isProductInStock(product)) return;
                         if (product.type === 'variable' || (Array.isArray(product.variations) && product.variations.length > 0)) {
                           router.push(`/product/${product.slug}`);
                           return;
                         }
-                        if (product.inStock === false) return;
                         addToCart({
                           productId: product.id,
                           name: product.name,
                           slug: product.slug,
                           priceMinor: displayPrice,
+                          regularPriceMinor: regularPrice,
+                          allowedPaymentMethods: product.allowedPaymentMethods,
                           image: product.displayImage,
                           quantity: 1,
                         });
                       }}
-                      className="w-8 h-8 rounded-xl bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center shadow-xs transition"
-                      aria-label="Add to cart"
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center shadow-xs transition ${
+                        isProductInStock(product)
+                          ? 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
+                          : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                      }`}
+                      aria-label={isProductInStock(product) ? 'Add to cart' : 'Out of stock'}
+                      title={isProductInStock(product) ? 'Add to cart' : 'Out of Stock'}
                     >
                       <ShoppingCart className="w-3.5 h-3.5" />
                     </button>
