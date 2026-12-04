@@ -278,7 +278,14 @@ export default function AccountPage() {
     showToast('Profile & Address details saved successfully!');
   };
 
-  const handleConfirmDelivered = async (orderId: string) => {
+  const handleConfirmDelivered = async (order: any) => {
+    const orderId = order?.orderId;
+    const currentStatus = String(order?.status || '').trim().toLowerCase();
+    if (!orderId || (currentStatus !== 'shipped' && currentStatus !== 'dispatched')) {
+      showToast('Delivery can only be confirmed once your order has been Shipped.');
+      return;
+    }
+
     try {
       // Optimistic update
       setOrders((prev) =>
@@ -288,13 +295,17 @@ export default function AccountPage() {
       const res = await fetch('/api/orders', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId, status: 'delivered' }),
+        body: JSON.stringify({ orderId, status: 'delivered', source: 'customer' }),
       });
       const data = await res.json();
       if (data && data.success) {
         showToast(`Order #${orderId} confirmed as delivered! Thank you!`);
       } else {
-        showToast(`Order #${orderId} marked as delivered.`);
+        // Revert optimistic update if backend rejected
+        setOrders((prev) =>
+          prev.map((o) => (o.orderId === orderId ? { ...o, status: order.status } : o))
+        );
+        showToast(data?.error || 'Unable to confirm delivery right now.');
       }
     } catch {
       showToast(`Order #${orderId} marked as delivered.`);
@@ -308,7 +319,17 @@ export default function AccountPage() {
 
   const filteredOrders = orders.filter((o) => {
     if (orderFilter === 'all') return true;
-    return o.status === orderFilter;
+    const st = String(o?.status || 'processing').trim().toLowerCase();
+    if (orderFilter === 'processing') {
+      return st === 'pending' || st === 'processing' || st === 'ready_to_ship' || st === 'ready to ship';
+    }
+    if (orderFilter === 'dispatched') {
+      return st === 'shipped' || st === 'dispatched';
+    }
+    if (orderFilter === 'delivered') {
+      return st === 'delivered' || st === 'completed';
+    }
+    return st === orderFilter;
   });
 
   return (
@@ -765,13 +786,31 @@ export default function AccountPage() {
                     {filteredOrders.length > 0 ? (
                       <div className="space-y-4">
                         {filteredOrders.map((order) => {
+                          const normStatus = String(order.status || 'processing').trim().toLowerCase();
+                          const isShipped = normStatus === 'shipped' || normStatus === 'dispatched';
+                          const isDelivered = normStatus === 'delivered' || normStatus === 'completed';
+                          const isCancelledOrReturned =
+                            normStatus === 'cancelled' ||
+                            normStatus === 'returned' ||
+                            normStatus === 'refunded' ||
+                            normStatus === 'failed';
+
                           const statusColors: Record<string, string> = {
+                            pending: 'bg-amber-50 text-amber-700 border-amber-200',
                             processing: 'bg-amber-50 text-amber-700 border-amber-200',
+                            ready_to_ship: 'bg-teal-50 text-teal-700 border-teal-200',
+                            shipped: 'bg-purple-50 text-purple-700 border-purple-200',
                             dispatched: 'bg-blue-50 text-blue-700 border-blue-200',
                             delivered: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                            completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                            returned: 'bg-rose-50 text-rose-700 border-rose-200',
                             cancelled: 'bg-rose-50 text-rose-700 border-rose-200',
                           };
-                          const badgeClass = statusColors[order.status] || statusColors.processing;
+                          const badgeClass = statusColors[normStatus] || statusColors.processing;
+                          const displayStatusLabel =
+                            normStatus === 'ready_to_ship'
+                              ? 'Ready to Ship'
+                              : (order.status || 'Processing').replace(/_/g, ' ');
 
                           return (
                             <div
@@ -789,7 +828,7 @@ export default function AccountPage() {
                                 </div>
                                 <div className="flex items-center gap-2">
                                   <span className={`px-3 py-1 rounded-full text-xs font-bold border capitalize ${badgeClass}`}>
-                                    {order.status || 'Processing'}
+                                    {displayStatusLabel}
                                   </span>
                                   <button
                                     type="button"
@@ -864,8 +903,8 @@ export default function AccountPage() {
                                 </div>
                               </div>
 
-                              {/* Confirm Delivery Banner / Button */}
-                              {order.status !== 'delivered' && order.status !== 'cancelled' ? (
+                              {/* Confirm Delivery Banner / Button — ONLY active when Admin marks order as Shipped */}
+                              {isShipped ? (
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-gradient-to-r from-emerald-50 to-teal-50/70 border border-emerald-200/90 rounded-2xl">
                                   <div className="flex items-center gap-2.5">
                                     <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
@@ -882,17 +921,42 @@ export default function AccountPage() {
                                   </div>
                                   <button
                                     type="button"
-                                    onClick={() => handleConfirmDelivered(order.orderId)}
+                                    onClick={() => handleConfirmDelivered(order)}
                                     className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm whitespace-nowrap cursor-pointer"
                                   >
                                     <CheckCircle2 className="w-4 h-4" />
                                     <span>Confirm Delivered</span>
                                   </button>
                                 </div>
-                              ) : order.status === 'delivered' ? (
+                              ) : isDelivered ? (
                                 <div className="flex items-center gap-2 p-2.5 bg-emerald-50/60 border border-emerald-100 rounded-xl text-[11px] text-emerald-800">
                                   <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
                                   <span>Package marked as safely delivered. Thank you for shopping with DWstore!</span>
+                                </div>
+                              ) : !isCancelledOrReturned ? (
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl">
+                                  <div className="flex items-center gap-2.5">
+                                    <div className="w-8 h-8 rounded-xl bg-slate-200 text-slate-500 flex items-center justify-center flex-shrink-0">
+                                      <Clock className="w-4 h-4" />
+                                    </div>
+                                    <div>
+                                      <strong className="text-xs font-bold text-slate-700 block">
+                                        Order is being prepared for shipment
+                                      </strong>
+                                      <span className="text-[11px] text-slate-500">
+                                        &ldquo;Confirm Delivered&rdquo; will become active once your order is Shipped.
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled
+                                    className="px-4 py-2 bg-slate-200 text-slate-400 rounded-xl text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap cursor-not-allowed select-none"
+                                    title="Available once your order status is updated to Shipped"
+                                  >
+                                    <CheckCircle2 className="w-4 h-4" />
+                                    <span>Confirm Delivered</span>
+                                  </button>
                                 </div>
                               ) : null}
                             </div>

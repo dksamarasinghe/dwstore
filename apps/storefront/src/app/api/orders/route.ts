@@ -355,6 +355,22 @@ async function handleOrderUpdate(body: any) {
     const previousPaymentStatus = String(orders[index].paymentStatus || 'Unpaid').trim().toLowerCase();
     const previousStatus = String(orders[index].status || '').trim().toLowerCase();
 
+    // Prevent customers from confirming delivery before Admin marks the order as Shipped
+    if (
+      body.source === 'customer' &&
+      String(status || '').trim().toLowerCase() === 'delivered' &&
+      previousStatus !== 'shipped' &&
+      previousStatus !== 'dispatched'
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Order delivery can only be confirmed after the order has been marked as Shipped.',
+        },
+        { status: 400, headers: CORS_HEADERS }
+      );
+    }
+
     if (status) orders[index].status = status;
     const currentStatus = String(orders[index].status || '').trim().toLowerCase();
     const finalTracking = courierTrackingNumber !== undefined ? courierTrackingNumber : trackingNumber;
