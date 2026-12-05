@@ -128,12 +128,12 @@ export default function SaleCountdownTimer({
         ].map((unit) => (
           <div
             key={unit.label}
-            className="bg-slate-900 text-white rounded-xl py-2 sm:py-2.5 px-1.5 text-center shadow-sm border border-slate-800"
+            className="bg-gradient-to-b from-rose-600 to-red-700 text-white rounded-xl py-2 sm:py-2.5 px-1.5 text-center shadow-sm border border-rose-500/80"
           >
             <div className="text-lg sm:text-xl font-black font-mono leading-none tracking-tight text-white">
               {unit.value}
             </div>
-            <div className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-rose-300 mt-1">
+            <div className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-rose-100 mt-1">
               {unit.label}
             </div>
           </div>
