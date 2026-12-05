@@ -164,7 +164,19 @@ export default function ProductPage({ params }: PageProps) {
 
   const priceMinor = product.salePriceMinor || product.minPriceMinor || product.regularPriceMinor || 0;
   const inStock = isProductInStock(product);
-  const primaryImage = getAbsoluteImageUrl(product.displayImage || product.imageUrls?.[0]);
+  const primaryImage = getAbsoluteImageUrl(
+    product.displayImage ||
+    (Array.isArray(product.galleryImages) && product.galleryImages[0]) ||
+    (Array.isArray(product.imageUrls) && product.imageUrls[0])
+  );
+  const rawGallery: string[] = Array.isArray(product.galleryImages) && product.galleryImages.length > 0
+    ? product.galleryImages
+    : Array.isArray(product.imageUrls) && product.imageUrls.length > 0
+    ? product.imageUrls
+    : [];
+  const schemaImages = Array.from(
+    new Set([primaryImage, ...rawGallery.map((img) => getAbsoluteImageUrl(img))])
+  ).slice(0, 12);
   const productUrl = `${BASE_URL}/product/${product.slug || product.id}`;
 
   const cleanDesc = (product.shortDescription || product.description || '')
@@ -178,7 +190,7 @@ export default function ProductPage({ params }: PageProps) {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: product.name,
-    image: [primaryImage],
+    image: schemaImages,
     description: cleanDesc,
     sku: product.sku || `WC-${product.id}`,
     mpn: product.sku || `DW-${product.id}`,

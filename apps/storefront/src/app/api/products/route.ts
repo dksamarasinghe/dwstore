@@ -43,6 +43,59 @@ export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
 }
 
+function sanitizeGalleryList(rawImages: any, primaryImage?: string): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  const pushUnique = (raw: any) => {
+    if (typeof raw !== 'string') return;
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push(trimmed);
+  };
+
+  if (primaryImage) {
+    pushUnique(primaryImage);
+  }
+  if (Array.isArray(rawImages)) {
+    rawImages.forEach(pushUnique);
+  }
+  return result;
+}
+
+function normalizeProductImages(p: any) {
+  if (!p) return p;
+  const primary =
+    (typeof p.displayImage === 'string' && p.displayImage.trim()) ||
+    (typeof p.image === 'string' && p.image.trim()) ||
+    (Array.isArray(p.galleryImages) && p.galleryImages[0]) ||
+    (Array.isArray(p.imageUrls) && p.imageUrls[0]) ||
+    (Array.isArray(p.localImages) && p.localImages[0]) ||
+    '';
+
+  const sourceList =
+    Array.isArray(p.galleryImages) && p.galleryImages.length > 0
+      ? p.galleryImages
+      : Array.isArray(p.imageUrls) && p.imageUrls.length > 0
+      ? p.imageUrls
+      : Array.isArray(p.localImages) && p.localImages.length > 0
+      ? p.localImages
+      : [];
+
+  const normalized = sanitizeGalleryList(sourceList, primary);
+  if (primary && !p.displayImage) {
+    p.displayImage = primary;
+  }
+  if (normalized.length > 0) {
+    p.imageUrls = normalized;
+    p.galleryImages = normalized;
+  }
+  return p;
+}
+
 function normalizeProductCategory(p: any) {
   if (!p) return p;
   if (!p.category || p.category === 'Uncategorized') {
@@ -110,14 +163,18 @@ export async function GET(req: NextRequest) {
     if (!found) {
       return NextResponse.json({ error: 'Product not found' }, { status: 404, headers: CORS_HEADERS });
     }
-    const populated = populateGroupedProducts(normalizeProductCategory({ ...found }), products);
+    const populated = normalizeProductImages(
+      populateGroupedProducts(normalizeProductCategory({ ...found }), products)
+    );
     if (populated && populated.slug) {
       populated.slug = populated.slug.replace(/-\d+$/, '');
     }
     return NextResponse.json(populated, { headers: CORS_HEADERS });
   }
 
-  const normalizedList = products.map((p) => populateGroupedProducts(normalizeProductCategory({ ...p }), products));
+  const normalizedList = products.map((p) =>
+    normalizeProductImages(populateGroupedProducts(normalizeProductCategory({ ...p }), products))
+  );
   return NextResponse.json(normalizedList, { headers: CORS_HEADERS });
 }
 
@@ -139,12 +196,32 @@ export async function POST(req: NextRequest) {
     const regMinor = body.regularPrice ? Math.round(Number(body.regularPrice) * 100) : (body.regularPriceMinor || saleMinor);
     const warrantyPeriod = body.warrantyPeriod !== undefined ? String(body.warrantyPeriod).trim() : '';
 
-    const primaryImage = body.image || body.displayImage || (existingIndex >= 0 ? products[existingIndex].displayImage : '/dwstore_logo.png');
-    const galleryList = Array.isArray(body.galleryImages) && body.galleryImages.length > 0
+    const primaryImage =
+      (typeof body.image === 'string' && body.image.trim()) ||
+      (typeof body.displayImage === 'string' && body.displayImage.trim()) ||
+      (existingIndex >= 0 ? products[existingIndex].displayImage : '/dwstore_logo.png');
+
+    const incomingGallery = Array.isArray(body.galleryImages)
       ? body.galleryImages
-      : Array.isArray(body.imageUrls) && body.imageUrls.length > 0
+      : Array.isArray(body.imageUrls)
       ? body.imageUrls
-      : (existingIndex >= 0 && products[existingIndex].imageUrls?.length ? products[existingIndex].imageUrls : [primaryImage]);
+      : null;
+
+    const existingGallery =
+      existingIndex >= 0
+        ? (Array.isArray(products[existingIndex].galleryImages) && products[existingIndex].galleryImages.length > 0
+            ? products[existingIndex].galleryImages
+            : Array.isArray(products[existingIndex].imageUrls) && products[existingIndex].imageUrls.length > 0
+            ? products[existingIndex].imageUrls
+            : Array.isArray(products[existingIndex].localImages)
+            ? products[existingIndex].localImages
+            : [])
+        : [];
+
+    const galleryList = sanitizeGalleryList(
+      incomingGallery !== null ? incomingGallery : existingGallery,
+      primaryImage
+    );
 
     // Parse attributes
     let normalizedAttributes: any = body.attributes || (existingIndex >= 0 ? products[existingIndex].attributes : {});
@@ -325,6 +402,8 @@ export async function POST(req: NextRequest) {
         seoDescription: body.seoDescription !== undefined ? String(body.seoDescription).trim() : (products[existingIndex].seoDescription || ''),
         displayImage: primaryImage,
         imageUrls: galleryList,
+        galleryImages: galleryList,
+        localImages: galleryList,
         attributes: normalizedAttributes,
         variations: formattedVariations,
         updatedAt: nowIso,
@@ -374,6 +453,8 @@ export async function POST(req: NextRequest) {
         categorySlugs: finalCategorySlugs,
         attributes: normalizedAttributes,
         imageUrls: galleryList,
+        galleryImages: galleryList,
+        localImages: galleryList,
         displayImage: primaryImage,
         variations: formattedVariations,
         sourceSystem: 'admin',

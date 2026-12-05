@@ -216,16 +216,24 @@ export default function App() {
       const primaryImg =
         apiItem.displayImage ||
         apiItem.image ||
+        (Array.isArray(apiItem.galleryImages) && apiItem.galleryImages[0]) ||
         (Array.isArray(apiItem.imageUrls) && apiItem.imageUrls[0]) ||
         '';
-      const gallery =
+      const rawGallery =
         Array.isArray(apiItem.galleryImages) && apiItem.galleryImages.length > 0
           ? apiItem.galleryImages
-          : Array.isArray(apiItem.imageUrls)
+          : Array.isArray(apiItem.imageUrls) && apiItem.imageUrls.length > 0
           ? apiItem.imageUrls
-          : primaryImg
-          ? [primaryImg]
+          : Array.isArray(apiItem.localImages) && apiItem.localImages.length > 0
+          ? apiItem.localImages
           : [];
+      const gallery = Array.from(
+        new Set(
+          [primaryImg, ...rawGallery].filter(
+            (u): u is string => typeof u === 'string' && u.trim().length > 0
+          )
+        )
+      );
 
       const rawCat = apiItem.category && apiItem.category !== 'Uncategorized' ? apiItem.category : '';
       const arrayCat = Array.isArray(apiItem.categories) && apiItem.categories[0] && apiItem.categories[0] !== 'Uncategorized' ? apiItem.categories[0] : '';
@@ -451,9 +459,22 @@ export default function App() {
                     image: apiItem.displayImage || p.image || rp?.image || '',
                     displayImage:
                       apiItem.displayImage || p.displayImage || rp?.displayImage || '',
-                    imageUrls: apiItem.imageUrls || p.imageUrls || rp?.imageUrls || [],
+                    imageUrls:
+                      (Array.isArray(apiItem.galleryImages) && apiItem.galleryImages.length > 0
+                        ? apiItem.galleryImages
+                        : Array.isArray(apiItem.imageUrls) && apiItem.imageUrls.length > 0
+                        ? apiItem.imageUrls
+                        : p.imageUrls?.length
+                        ? p.imageUrls
+                        : rp?.imageUrls) || [],
                     galleryImages:
-                      apiItem.imageUrls || p.galleryImages || rp?.galleryImages || [],
+                      (Array.isArray(apiItem.galleryImages) && apiItem.galleryImages.length > 0
+                        ? apiItem.galleryImages
+                        : Array.isArray(apiItem.imageUrls) && apiItem.imageUrls.length > 0
+                        ? apiItem.imageUrls
+                        : p.galleryImages?.length
+                        ? p.galleryImages
+                        : rp?.galleryImages) || [],
                     comboDeal: (apiItem.comboDeal && apiItem.comboDeal.enabled)
                       ? apiItem.comboDeal
                       : (apiItem.comboDeal === null || apiItem.comboDeal?.enabled === false ? undefined : (p.comboDeal?.enabled ? p.comboDeal : undefined)),
@@ -888,9 +909,26 @@ export default function App() {
                 image: fullProd.displayImage || prod.image || realProd?.image || initialMerged.image,
                 displayImage:
                   fullProd.displayImage || prod.displayImage || realProd?.displayImage || initialMerged.displayImage,
-                imageUrls: fullProd.imageUrls || prod.imageUrls || realProd?.imageUrls || initialMerged.imageUrls,
+                imageUrls:
+                  (Array.isArray(fullProd.galleryImages) && fullProd.galleryImages.length > 0
+                    ? fullProd.galleryImages
+                    : Array.isArray(fullProd.imageUrls) && fullProd.imageUrls.length > 0
+                    ? fullProd.imageUrls
+                    : prod.imageUrls?.length
+                    ? prod.imageUrls
+                    : realProd?.imageUrls?.length
+                    ? realProd.imageUrls
+                    : initialMerged.imageUrls) || [],
                 galleryImages:
-                  fullProd.imageUrls || prod.galleryImages || realProd?.galleryImages || initialMerged.galleryImages,
+                  (Array.isArray(fullProd.galleryImages) && fullProd.galleryImages.length > 0
+                    ? fullProd.galleryImages
+                    : Array.isArray(fullProd.imageUrls) && fullProd.imageUrls.length > 0
+                    ? fullProd.imageUrls
+                    : prod.galleryImages?.length
+                    ? prod.galleryImages
+                    : realProd?.galleryImages?.length
+                    ? realProd.galleryImages
+                    : initialMerged.galleryImages) || [],
                 comboDeal: (fullProd.comboDeal && fullProd.comboDeal.enabled)
                   ? fullProd.comboDeal
                   : (fullProd.comboDeal === null || fullProd.comboDeal?.enabled === false)

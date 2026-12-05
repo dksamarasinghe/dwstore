@@ -292,6 +292,11 @@ export function ProductClientView({ slug, initialProduct }: { slug: string; init
   // Active selected image
   const [userImage, setUserImage] = useState<string | null>(null);
 
+  // Reset manual thumbnail selection when navigating to a different product
+  useEffect(() => {
+    setUserImage(null);
+  }, [slug]);
+
   // When customer switches variation, automatically switch to variation's specific image
   useEffect(() => {
     if (matchedVariation && (matchedVariation.displayImage || matchedVariation.image)) {
@@ -304,7 +309,14 @@ export function ProductClientView({ slug, initialProduct }: { slug: string; init
     if (matchedVariation && (matchedVariation.displayImage || matchedVariation.image)) {
       return matchedVariation.displayImage || matchedVariation.image;
     }
-    return product?.displayImage || product?.imageUrls?.[0] || '/placeholder-product.png';
+    return (
+      product?.displayImage ||
+      product?.image ||
+      (Array.isArray(product?.galleryImages) && product.galleryImages[0]) ||
+      (Array.isArray(product?.imageUrls) && product.imageUrls[0]) ||
+      (Array.isArray(product?.localImages) && product.localImages[0]) ||
+      '/placeholder-product.png'
+    );
   }, [userImage, matchedVariation, product]);
 
   // Clock state for live scheduled-sale auto-expiry (triggers immediate price reversion at 00:00:00)
@@ -474,15 +486,42 @@ export function ProductClientView({ slug, initialProduct }: { slug: string; init
 
   const allImages = useMemo(() => {
     if (!product) return [];
-    const list = [...(product.localImages?.length > 0 ? product.localImages : product.imageUrls || [])];
-    if (product.variations) {
+
+    const seen = new Set<string>();
+    const list: string[] = [];
+
+    const pushUnique = (rawUrl?: string | null) => {
+      if (!rawUrl || typeof rawUrl !== 'string') return;
+      const trimmed = rawUrl.trim();
+      if (!trimmed) return;
+      const normKey = resolveImageUrl(trimmed, '').toLowerCase();
+      if (!normKey || seen.has(normKey)) return;
+      seen.add(normKey);
+      list.push(trimmed);
+    };
+
+    // 1. Primary featured image first
+    pushUnique(product.displayImage || product.image);
+
+    // 2. Always prioritize live Admin galleryImages / imageUrls over legacy static localImages
+    const primaryGallery =
+      Array.isArray(product.galleryImages) && product.galleryImages.length > 0
+        ? product.galleryImages
+        : Array.isArray(product.imageUrls) && product.imageUrls.length > 0
+        ? product.imageUrls
+        : Array.isArray(product.localImages) && product.localImages.length > 0
+        ? product.localImages
+        : [];
+
+    primaryGallery.forEach((img: any) => pushUnique(img));
+
+    // 3. Append any unique variation images
+    if (Array.isArray(product.variations)) {
       product.variations.forEach((v: any) => {
-        if (v.displayImage && !list.includes(v.displayImage)) {
-          list.push(v.displayImage);
-        }
+        pushUnique(v.displayImage || v.image);
       });
     }
-    if (list.length === 0 && product.displayImage) list.push(product.displayImage);
+
     return list;
   }, [product]);
 
@@ -795,32 +834,35 @@ export function ProductClientView({ slug, initialProduct }: { slug: string; init
               )}
             </div>
 
-            {/* Thumbnail row */}
+            {/* Thumbnail gallery */}
             {allImages.length > 1 && (
-              <div className="flex items-center gap-3 overflow-x-auto no-scrollbar py-1">
-                {allImages.slice(0, 8).map((img, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setUserImage(img)}
-                    className={`w-16 h-16 rounded-xl border-2 p-1 bg-slate-50 overflow-hidden flex-shrink-0 transition ${
-                      activeImage === img
-                        ? 'border-blue-600 shadow-sm'
-                        : 'border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <img
-                      src={resolveImageUrl(img)}
-                      alt="Thumbnail"
-                      className="w-full h-full object-contain mix-blend-multiply"
-                      onError={(e) => {
-                        const target = e.target as HTMLImageElement;
-                        target.onerror = null;
-                        target.src = '/media/products/T800-Ultra-Smart-Watch-1_d7ac6b08.jpg';
-                      }}
-                    />
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2.5 py-1">
+                {allImages.map((img, idx) => {
+                  const isActiveThumb = resolveImageUrl(activeImage) === resolveImageUrl(img);
+                  return (
+                    <button
+                      key={`${img}-${idx}`}
+                      type="button"
+                      onClick={() => setUserImage(img)}
+                      className={`w-16 h-16 rounded-xl border-2 p-1 bg-slate-50 overflow-hidden flex-shrink-0 transition ${
+                        isActiveThumb
+                          ? 'border-blue-600 shadow-sm ring-2 ring-blue-100'
+                          : 'border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <img
+                        src={resolveImageUrl(img)}
+                        alt={`${product.name} - Image ${idx + 1}`}
+                        className="w-full h-full object-contain mix-blend-multiply"
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          target.onerror = null;
+                          target.src = '/media/products/T800-Ultra-Smart-Watch-1_d7ac6b08.jpg';
+                        }}
+                      />
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>

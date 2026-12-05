@@ -598,6 +598,7 @@ export const AddProductView: React.FC<AddProductViewProps> = ({
 
   const handleSetMainImage = (url: string) => {
     setMainImage(url);
+    setGalleryImages((prev) => [url, ...prev.filter((img) => img !== url)]);
     showNotification('Set as main featured image.');
   };
 
@@ -886,12 +887,15 @@ export const AddProductView: React.FC<AddProductViewProps> = ({
 
       const img = initialProduct.image || initialProduct.displayImage || '';
       setMainImage(img);
-      const galleries = (initialProduct.galleryImages && initialProduct.galleryImages.length > 0)
+      const rawGalleries = (initialProduct.galleryImages && initialProduct.galleryImages.length > 0)
         ? initialProduct.galleryImages
         : (initialProduct.imageUrls && initialProduct.imageUrls.length > 0)
         ? initialProduct.imageUrls
         : (img ? [img] : []);
-      setGalleryImages(galleries);
+      const dedupedGalleries = Array.from(
+        new Set([img, ...rawGalleries].filter((u): u is string => typeof u === 'string' && u.trim().length > 0))
+      );
+      setGalleryImages(dedupedGalleries);
 
       // Synchronize Combo Deal State
       const hasCombo = Boolean(
